@@ -1,30 +1,64 @@
-<?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+package com.jarvis.app
 
-    <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <uses-permission android:name="android.permission.INTERNET" />
+import android.net.Uri
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
-    <queries>
-        <intent>
-            <action android:name="android.speech.RecognitionService" />
-        </intent>
-    </queries>
+// कमांड समझने के छोटे helper (बोलना या खोलना यहाँ नहीं होता, सिर्फ़ जवाब बनता है)
 
-    <application
-        android:allowBackup="true"
-        android:label="Jarvis"
-        android:supportsRtl="true"
-        android:theme="@android:style/Theme.Material.Light.NoActionBar">
+private val youtubeFiller = listOf(
+    "गाना", "गाने", "चलाओ", "चला", "बजाओ", "लगाओ", "सुनाओ", "सुना",
+    "youtube", "यूट्यूब", "पर", "पे", "play", "song", "on", "खोलो",
+    "open", "jarvis", "जार्विस", "जारविस", "करो", "दो"
+)
 
-        <activity
-            android:name=".MainActivity"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
+private val googleFiller = listOf(
+    "google", "गूगल", "पर", "पे", "में", "खोजो", "खोज", "सर्च",
+    "search", "करो", "कर", "for", "खोलो", "open", "jarvis", "जार्विस", "जारविस"
+)
 
-    </application>
+fun hasAny(text: String, vararg words: String): Boolean {
+    return words.any { text.contains(it) }
+}
 
-</manifest>
+fun stripWords(text: String, words: List<String>): String {
+    return text.split(" ")
+        .filter { it.isNotBlank() && it !in words }
+        .joinToString(" ")
+}
+
+fun timeText(): String {
+    return SimpleDateFormat("h:mm a", Locale.US).format(Date())
+}
+
+fun dateText(): String {
+    return SimpleDateFormat("d MMMM yyyy, EEEE", Locale("hi", "IN")).format(Date())
+}
+
+// लौटाता है: (बोलने वाली लाइन, खोलने वाला link)
+fun youtubeTarget(cmd: String): Pair<String, String> {
+    val query = stripWords(cmd, youtubeFiller)
+    return if (query.isBlank()) {
+        Pair("यूट्यूब खोल रहा हूँ", "https://www.youtube.com")
+    } else {
+        Pair(
+            "$query यूट्यूब पर खोज रहा हूँ",
+            "https://www.youtube.com/results?search_query=" + Uri.encode(query)
+        )
+    }
+}
+
+fun googleTarget(cmd: String): Pair<String, String> {
+    val query = stripWords(cmd, googleFiller)
+    val wantsSearch = hasAny(cmd, "खोज", "सर्च", "search")
+
+    return if (wantsSearch && query.isNotBlank()) {
+        Pair(
+            "$query गूगल पर खोज रहा हूँ",
+            "https://www.google.com/search?q=" + Uri.encode(query)
+        )
+    } else {
+        Pair("गूगल खोल रहा हूँ", "https://www.google.com")
+    }
+}
