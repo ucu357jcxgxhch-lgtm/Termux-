@@ -15,8 +15,10 @@ import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -32,6 +34,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val handler = Handler(Looper.getMainLooper())
 
     private lateinit var orb: OrbView
+    private lateinit var character: CharacterView
     private lateinit var status: TextView
     private lateinit var logView: TextView
     private lateinit var logScroll: ScrollView
@@ -52,6 +55,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         buildUi()
+
+        val saved = getSharedPreferences("jarvis", MODE_PRIVATE)
+            .getString("avatar", "orb") ?: "orb"
+        setAvatar(saved, false)
+
         tts = TextToSpeech(this, this)
     }
 
@@ -65,6 +73,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         orb = OrbView(this)
+        character = CharacterView(this).apply { visibility = View.GONE }
+
+        val avatarBox = FrameLayout(this).apply {
+            addView(orb, FrameLayout.LayoutParams(-1, -1))
+            addView(character, FrameLayout.LayoutParams(-1, -1))
+        }
 
         listenBtn = makeButton("सुनना चालू करो") { toggleListening() }
 
@@ -85,6 +99,12 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             addView(makeButton("हाँ हूँ") { say("हाँ हूँ", true) }, weightParams())
             addView(makeButton("शायरी सुनाओ") { sayRandomShayari() }, weightParams())
         }
+        val row3 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(makeButton("गोला") { setAvatar("orb", true) }, weightParams())
+            addView(makeButton("लड़की") { setAvatar("girl", true) }, weightParams())
+            addView(makeButton("लड़का") { setAvatar("boy", true) }, weightParams())
+        }
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -92,14 +112,15 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(24, 48, 24, 24)
             addView(status)
             addView(
-                orb,
+                avatarBox,
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
             )
             addView(row1)
             addView(row2)
+            addView(row3)
             addView(
                 logScroll,
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(110))
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(90))
             )
         }
         setContentView(root)
@@ -120,11 +141,48 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         return (v * resources.displayMetrics.density).toInt()
     }
 
-    // ---- गोले की हालत ----
+    // ---- गोला / लड़की / लड़का ----
 
-    private fun settleOrb() {
+    private fun setAvatar(kind: String, announce: Boolean) {
+        if (kind == "orb") {
+            orb.visibility = View.VISIBLE
+            character.visibility = View.GONE
+            saveAvatar("orb")
+            if (announce) say("गोला हाज़िर है", true)
+            return
+        }
+
+        val loaded = character.load(if (kind == "girl") "girl" else "boy")
+        if (!loaded) {
+            if (announce) say("इसकी तस्वीर अभी ऐप में नहीं है", true)
+            return
+        }
+
+        orb.visibility = View.GONE
+        character.visibility = View.VISIBLE
+        saveAvatar(kind)
+        if (announce) {
+            say(if (kind == "girl") "लड़की हाज़िर है" else "लड़का हाज़िर है", true)
+        }
+    }
+
+    private fun saveAvatar(kind: String) {
+        getSharedPreferences("jarvis", MODE_PRIVATE)
+            .edit()
+            .putString("avatar", kind)
+            .apply()
+    }
+
+    // ---- हालत (गोला और किरदार दोनों साथ बदलते हैं) ----
+
+    private fun setMode(m: OrbView.Mode) {
+        orb.mode = m
+        character.mode = m
+    }
+
+    private fun settleMode() {
         if (tts?.isSpeaking == true) return
-        orb.mode = if (isListening) OrbView.Mode.LISTENING else OrbView.Mode.IDLE
+        setMode(if (isListening) OrbView.Mode.LISTENING else OrbView.Mode.IDLE)
     }
 
     // ---- बोलना ----
@@ -147,18 +205,18 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         tts?.setPitch(1.1f)
         tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {
-                handler.post { orb.mode = OrbView.Mode.SPEAKING }
+                handler.post { setMode(OrbView.Mode.SPEAKING) }
             }
 
             override fun onDone(utteranceId: String?) {
                 handler.postDelayed({
-                    settleOrb()
+                    settleMode()
                     if (continuous && tts?.isSpeaking != true) startListening()
                 }, 400)
             }
 
             override fun onStop(utteranceId: String?, interrupted: Boolean) {
-                handler.postDelayed({ settleOrb() }, 300)
+                handler.postDelayed({ settleMode() }, 300)
             }
 
             @Deprecated("Deprecated in Java")
@@ -183,7 +241,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         val mode = if (flush) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
         tts?.speak(text, mode, null, "jarvis-" + System.nanoTime())
-        orb.mode = OrbView.Mode.SPEAKING
+        setMode(OrbView.Mode.SPEAKING)
     }
 
     private fun sayRandomShayari() {
@@ -222,7 +280,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         handler.removeCallbacksAndMessages(null)
         recognizer?.cancel()
         isListening = false
-        settleOrb()
+        settleMode()
         setStatus("सुनना बंद है")
     }
 
@@ -250,7 +308,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         isListening = true
-        orb.mode = OrbView.Mode.LISTENING
+        setMode(OrbView.Mode.LISTENING)
         setStatus("सुन रहा हूँ...")
         recognizer?.startListening(intent)
     }
@@ -270,7 +328,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         override fun onError(error: Int) {
             isListening = false
-            settleOrb()
+            settleMode()
             when (error) {
                 SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> {
                     stopContinuous()
@@ -288,7 +346,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         override fun onResults(results: Bundle?) {
             isListening = false
-            settleOrb()
+            settleMode()
             val text = results
                 ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                 ?.firstOrNull()
@@ -333,6 +391,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
             hasAny(cmd, "चुप", "रुको") -> tts?.stop()
 
+            // गाने का नाम पहले, ताकि "गाना लड़की..." से किरदार न बदल जाए
+            hasAny(cmd, "गाना", "गाने", "song", "youtube", "यूट्यूब") -> {
+                val (spoken, url) = youtubeTarget(cmd)
+                say(spoken, true)
+                openUrl(url)
+            }
+
+            hasAny(cmd, "गोला", "गोल", "orb") -> setAvatar("orb", true)
+
+            hasAny(cmd, "लड़की", "लडकी", "girl") -> setAvatar("girl", true)
+
+            hasAny(cmd, "लड़का", "लडका", "boy") -> setAvatar("boy", true)
+
             hasAny(cmd, "समय", "टाइम", "time") ->
                 say("अभी समय है " + timeText(), true)
 
@@ -340,12 +411,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 say("आज " + dateText() + " है", true)
 
             hasAny(cmd, "शायरी", "शेर", "shayari") -> sayRandomShayari()
-
-            hasAny(cmd, "गाना", "गाने", "song", "youtube", "यूट्यूब") -> {
-                val (spoken, url) = youtubeTarget(cmd)
-                say(spoken, true)
-                openUrl(url)
-            }
 
             hasAny(cmd, "गूगल", "google") -> {
                 val (spoken, url) = googleTarget(cmd)
