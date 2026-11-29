@@ -43,7 +43,7 @@ object JarvisBus {
     fun status(text: String) { main.post { ui?.onStatus(text) } }
 }
 
-// 24 घंटे चलने वाली सेवा: माइक हमेशा सुनता है, ऑफ़लाइन Wake Word पहचानता है
+// 24 घंटे चलने वाली सेवा: माइक कभी नहीं रुकता, ऑफ़लाइन Wake Word पहचानता है
 class JarvisService : Service(), TextToSpeech.OnInitListener {
 
     private val main = Handler(Looper.getMainLooper())
@@ -127,30 +127,64 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         }
     }
 
-    // ---- मॉडल ----
+    // ---- मॉडल: पहले अंदर के टुकड़ों से, नहीं मिले तो इंटरनेट से ----
 
     private fun loadModelAndListen() {
         Thread {
             try {
                 val dir = File(filesDir, "model")
-                if (!File(dir, "am").exists()) downloadAndUnzip(dir)
+                if (!File(dir, "am").exists()) {
+                    if (hasAssetParts()) extractFromAssets(dir) else downloadAndUnzip(dir)
+                }
                 report("ऑफ़लाइन मॉडल लोड हो रहा है...")
                 model = Model(dir.absolutePath)
                 main.post { startMic() }
             } catch (e: Exception) {
-                report("मॉडल नहीं मिला: ${e.message}. इंटरनेट चालू करके ऐप फिर खोलें")
+                report("मॉडल नहीं खुला: ${e.message}")
                 running = false
             }
         }.start()
     }
 
-    // ज़िप एक बार डाउनलोड होती है और खुलकर model फ़ोल्डर में रहती है
+    private fun hasAssetParts(): Boolean {
+        return try {
+            assets.open("model_part_00").close()
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    private fun extractFromAssets(target: File) {
+        report("मॉडल अंदर से खुल रहा है...")
+        val zipFile = File(filesDir, "model.zip")
+        zipFile.outputStream().use { out ->
+            var i = 0
+            while (true) {
+                val part = try {
+                    assets.open("model_part_%02d".format(i))
+                } catch (e: Exception) {
+                    null
+                } ?: break
+                part.use { it.copyTo(out) }
+                i++
+            }
+        }
+        unzip(zipFile, target)
+        zipFile.delete()
+    }
+
     private fun downloadAndUnzip(target: File) {
-        report("आवाज़ का मॉडल डाउनलोड हो रहा है (लगभग 40 MB)...")
+        report("आवाज़ का मॉडल डाउनलोड हो रहा है...")
         val zipFile = File(filesDir, "model.zip")
         URL(MODEL_URL).openStream().use { input ->
             zipFile.outputStream().use { out -> input.copyTo(out) }
         }
+        unzip(zipFile, target)
+        zipFile.delete()
+    }
+
+    private fun unzip(zipFile: File, target: File) {
         ZipInputStream(zipFile.inputStream()).use { zin ->
             var entry = zin.nextEntry
             while (entry != null) {
@@ -169,7 +203,6 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
                 entry = zin.nextEntry
             }
         }
-        zipFile.delete()
     }
 
     private fun startMic() {
@@ -208,7 +241,8 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
     }
 
     private fun handleRecognized(raw: String) {
-        if (raw.isBlank()) return
+        // Jarvis खुद बोल रहा हो, तो उसकी अपनी आवाज़ को कमांड न माने
+        if (raw.isBlank() || tts?.isSpeaking == true) return
         logLine("तुम: $raw")
 
         val text = raw.lowercase(Locale.getDefault()).trim()
@@ -365,31 +399,22 @@ class JarvisService : Service(), TextToSpeech.OnInitListener {
         tts?.setSpeechRate(0.95f)
         tts?.setPitch(1.1f)
 
-        // बोलते समय माइक थोड़ी देर रुकता है, ताकि अपनी ही आवाज़ न सुने
+        // लाइट का रंग बदलने के लिए: बोलते समय लाल, बाद में सुनने वाला रंग
         tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {
-                main.post {
-                    speech?.setPause(true)
-                    JarvisBus.mode(OrbView.Mode.SPEAKING)
-                }
+                JarvisBus.mode(OrbView.Mode.SPEAKING)
             }
 
             override fun onDone(utteranceId: String?) {
-                main.postDelayed({ resumeMic() }, 350)
+                if (tts?.isSpeaking != true) JarvisBus.mode(OrbView.Mode.LISTENING)
             }
 
             @Deprecated("Deprecated in Java")
             override fun onError(utteranceId: String?) {
-                main.post { resumeMic() }
+                JarvisBus.mode(OrbView.Mode.LISTENING)
             }
         })
         ttsReady = true
-    }
-
-    private fun resumeMic() {
-        if (tts?.isSpeaking == true) return
-        speech?.setPause(false)
-        JarvisBus.mode(OrbView.Mode.LISTENING)
     }
 
     private fun hasAny(text: String, vararg words: String): Boolean {
