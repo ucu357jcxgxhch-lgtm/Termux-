@@ -18,13 +18,13 @@ import android.widget.TextView
 
 class MainActivity : Activity(), JarvisBus.Ui {
 
-    private lateinit var root: LinearLayout
+    private lateinit var frame: FrameLayout
     private lateinit var orb: OrbView
     private lateinit var character: CharacterView
     private lateinit var status: TextView
-    private lateinit var led: View
+    private lateinit var edge: View
     private lateinit var gearBtn: Button
-    private lateinit var powerBtn: Button
+    private lateinit var listenBtn: Button
     private lateinit var logView: TextView
     private lateinit var logScroll: ScrollView
 
@@ -46,7 +46,7 @@ class MainActivity : Activity(), JarvisBus.Ui {
         applyTheme()
         showAvatar(AppSettings.avatar(this))
         refreshLog()
-        updatePower()
+        updateListenText()
         if (AppSettings.alwaysOn(this) && hasMic()) startJarvis()
     }
 
@@ -69,13 +69,6 @@ class MainActivity : Activity(), JarvisBus.Ui {
         status = TextView(this).apply {
             text = "Jarvis"
             textSize = 18f
-            setTextColor(Color.WHITE)
-        }
-
-        led = View(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(18), dp(18)).apply {
-                setMargins(dp(8), 0, dp(12), 0)
-            }
         }
 
         gearBtn = Button(this).apply {
@@ -90,12 +83,12 @@ class MainActivity : Activity(), JarvisBus.Ui {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             addView(status, LinearLayout.LayoutParams(0, -2, 1f))
-            addView(led)
             addView(gearBtn, LinearLayout.LayoutParams(dp(56), dp(56)))
         }
 
-        powerBtn = Button(this).apply {
-            setOnClickListener { togglePower() }
+        listenBtn = Button(this).apply {
+            textSize = 16f
+            setOnClickListener { toggleListen() }
         }
 
         logView = TextView(this).apply {
@@ -104,15 +97,26 @@ class MainActivity : Activity(), JarvisBus.Ui {
         }
         logScroll = ScrollView(this).apply { addView(logView) }
 
-        root = LinearLayout(this).apply {
+        val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(40), dp(16), dp(16))
             addView(topRow)
             addView(avatarBox, LinearLayout.LayoutParams(-1, 0, 1f))
-            addView(powerBtn, LinearLayout.LayoutParams(-1, -2))
+            addView(listenBtn, LinearLayout.LayoutParams(-1, -2))
             addView(logScroll, LinearLayout.LayoutParams(-1, dp(110)))
         }
-        setContentView(root)
+
+        // किनारे की लाइट: कंटेंट के ऊपर, पर छूने पर रुकावट न डाले
+        edge = View(this).apply {
+            isClickable = false
+            isFocusable = false
+        }
+
+        frame = FrameLayout(this).apply {
+            addView(content, FrameLayout.LayoutParams(-1, -1))
+            addView(edge, FrameLayout.LayoutParams(-1, -1))
+        }
+        setContentView(frame)
         setMode(OrbView.Mode.IDLE)
     }
 
@@ -127,28 +131,32 @@ class MainActivity : Activity(), JarvisBus.Ui {
 
     private fun applyTheme() {
         val c = AppSettings.palette(this)
-        root.setBackgroundColor(c[0])
+        frame.setBackgroundColor(c[0])
         status.setTextColor(c[2])
         logView.setTextColor(c[1])
 
         gearBtn.setTextColor(c[2])
         gearBtn.background = box(0xFF0B1E3A.toInt(), c[1], true)
 
-        powerBtn.setTextColor(c[2])
-        powerBtn.background = box(0xFF0B1E3A.toInt(), c[1], false)
+        listenBtn.setTextColor(c[2])
+        listenBtn.background = box(0xFF0B1E3A.toInt(), c[1], false)
     }
 
-    // ---- आवाज़ और हालत ----
+    // ---- लाइट और हालत ----
 
     private fun setMode(m: OrbView.Mode) {
         orb.mode = m
         character.mode = m
         val color = when (m) {
-            OrbView.Mode.LISTENING -> 0xFF39FF14.toInt()
-            OrbView.Mode.SPEAKING -> 0xFFFF3B30.toInt()
-            OrbView.Mode.IDLE -> 0xFF2FA8FF.toInt()
+            OrbView.Mode.LISTENING -> 0xFF39FF14.toInt()  // हरा
+            OrbView.Mode.SPEAKING -> 0xFFFF3B30.toInt()   // लाल
+            OrbView.Mode.IDLE -> 0xFF2FA8FF.toInt()       // नीला
         }
-        led.background = box(color, color, true)
+        edge.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            setColor(Color.TRANSPARENT)
+            setStroke(dp(6), color)
+        }
     }
 
     private fun showAvatar(kind: String) {
@@ -183,17 +191,13 @@ class MainActivity : Activity(), JarvisBus.Ui {
         status.text = text
     }
 
-    // ---- 24 घंटे सुनने का बटन ----
+    // ---- सुनने का बटन ----
 
-    private fun updatePower() {
-        powerBtn.text = if (AppSettings.alwaysOn(this)) {
-            "24 घंटे सुनना: चालू (दबाकर बंद करें)"
-        } else {
-            "24 घंटे सुनना: बंद (दबाकर चालू करें)"
-        }
+    private fun updateListenText() {
+        listenBtn.text = if (AppSettings.alwaysOn(this)) "सुनना बंद करो" else "सुनना चालू करो"
     }
 
-    private fun togglePower() {
+    private fun toggleListen() {
         val on = !AppSettings.alwaysOn(this)
         AppSettings.setAlwaysOn(this, on)
         if (on) {
@@ -201,7 +205,7 @@ class MainActivity : Activity(), JarvisBus.Ui {
         } else {
             stopService(Intent(this, JarvisService::class.java))
         }
-        updatePower()
+        updateListenText()
     }
 
     private fun startJarvis() {
