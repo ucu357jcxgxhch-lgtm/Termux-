@@ -18,7 +18,6 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.SeekBar
 import android.widget.Spinner
 import android.widget.Switch
 import android.widget.TextView
@@ -34,12 +33,11 @@ class SettingsActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var langSpin: Spinner
     private lateinit var themeSpin: Spinner
     private lateinit var voiceSpin: Spinner
-    private lateinit var volSeek: SeekBar
-    private lateinit var volLabel: TextView
     private lateinit var autoSwitch: Switch
-    private lateinit var alwaysSwitch: Switch
     private lateinit var micStatus: TextView
+    private lateinit var listenBtn: Button
 
+    private val bars = mutableListOf<View>()
     private var tts: TextToSpeech? = null
     private var voiceNames: List<String> = listOf("डिफ़ॉल्ट")
     private var accent = 0xFF2FA8FF.toInt()
@@ -81,8 +79,7 @@ class SettingsActivity : Activity(), TextToSpeech.OnInitListener {
     // ---- बनावट ----
 
     private fun buildUi() {
-        val colors = AppSettings.palette(this)
-        accent = colors[1]
+        accent = AppSettings.palette(this)[1]
 
         nameIn = edit("असिस्टेंट का नाम")
         wakeIn = edit("Wake Word (जैसे: जार्विस)")
@@ -93,19 +90,14 @@ class SettingsActivity : Activity(), TextToSpeech.OnInitListener {
         themeSpin = spinner(themeLabels)
         voiceSpin = spinner(voiceNames)
 
-        volLabel = TextView(this).apply { setTextColor(Color.WHITE) }
-        volSeek = SeekBar(this).apply { max = 100 }
-        volSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
-                volLabel.text = "आवाज़: $progress%"
-            }
-            override fun onStartTrackingTouch(bar: SeekBar?) {}
-            override fun onStopTrackingTouch(bar: SeekBar?) {}
-        })
-
-        autoSwitch = toggle("Auto Listen (बिना Wake Word के भी सुने)")
-        alwaysSwitch = toggle("24 घंटे सुनना (माइक हमेशा चालू)")
+        autoSwitch = Switch(this).apply {
+            text = "Auto Listen (बिना Wake Word के भी सुने)"
+            setTextColor(Color.WHITE)
+            textSize = 15f
+        }
         micStatus = TextView(this).apply { setTextColor(Color.WHITE) }
+
+        listenBtn = button("") { toggleListen() }
 
         val title = TextView(this).apply {
             text = "⚙  सेटिंग"
@@ -115,9 +107,19 @@ class SettingsActivity : Activity(), TextToSpeech.OnInitListener {
             setPadding(0, dp(8), 0, dp(12))
         }
 
+        // आवाज़ की बार: 10 खाने, जितने भरे उतनी आवाज़
+        val barRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            bars.clear()
+            for (i in 0 until 10) {
+                val b = View(this@SettingsActivity)
+                bars.add(b)
+                addView(b, LinearLayout.LayoutParams(0, dp(14), 1f).apply { setMargins(dp(2), 0, dp(2), 0) })
+            }
+        }
+
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(colors[0])
             setPadding(dp(20), dp(36), dp(20), dp(24))
 
             add(button("← वापस") { finish() })
@@ -134,15 +136,19 @@ class SettingsActivity : Activity(), TextToSpeech.OnInitListener {
             add(section("आवाज़"))
             add(label("Assistant की आवाज़"))
             add(voiceSpin)
-            add(volLabel)
-            add(volSeek)
+            add(label("आवाज़ का स्तर"))
+            add(barRow)
+            add(row(
+                button("−") { changeVolume(-10) },
+                button("+") { changeVolume(10) }
+            ))
 
             add(section("थीम"))
             add(themeSpin)
 
             add(section("सुनना"))
+            add(listenBtn)
             add(autoSwitch)
-            add(alwaysSwitch)
             add(micStatus)
             add(button("माइक की अनुमति दो") {
                 if (!hasMic()) requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC)
@@ -162,11 +168,11 @@ class SettingsActivity : Activity(), TextToSpeech.OnInitListener {
                 toast("Chat History साफ़ हो गई")
             })
 
-            add(button("💾 Save Settings") { saveAll() })
+            add(button("सेव करो") { saveAll() })
         }
 
         setContentView(ScrollView(this).apply {
-            setBackgroundColor(colors[0])
+            setBackgroundColor(AppSettings.palette(this@SettingsActivity)[0])
             addView(root)
         })
 
@@ -179,6 +185,17 @@ class SettingsActivity : Activity(), TextToSpeech.OnInitListener {
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { setMargins(0, dp(6), 0, dp(6)) })
+    }
+
+    private fun row(vararg views: View): LinearLayout {
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            views.forEach { v ->
+                addView(v, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    setMargins(dp(4), 0, dp(4), 0)
+                })
+            }
+        }
     }
 
     private fun box(fill: Int, stroke: Int): GradientDrawable = GradientDrawable().apply {
@@ -219,12 +236,6 @@ class SettingsActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun toggle(text: String): Switch = Switch(this).apply {
-        this.text = text
-        setTextColor(Color.WHITE)
-        textSize = 15f
-    }
-
     private fun spinner(items: List<String>): Spinner = Spinner(this).apply {
         adapter = ArrayAdapter(this@SettingsActivity, android.R.layout.simple_spinner_dropdown_item, items)
     }
@@ -258,10 +269,20 @@ class SettingsActivity : Activity(), TextToSpeech.OnInitListener {
             toast("$name Key हटा दी")
         }
 
-        return LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            addView(showBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            addView(removeBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        return row(showBtn, removeBtn)
+    }
+
+    // ---- आवाज़ का स्तर ----
+
+    private fun changeVolume(delta: Int) {
+        AppSettings.setVolume(this, (AppSettings.volume(this) + delta).coerceIn(0, 100))
+        renderBars()
+    }
+
+    private fun renderBars() {
+        val level = AppSettings.volume(this) / 10
+        bars.forEachIndexed { i, v ->
+            v.background = box(if (i < level) accent else 0xFF06142A.toInt(), accent)
         }
     }
 
@@ -276,17 +297,29 @@ class SettingsActivity : Activity(), TextToSpeech.OnInitListener {
         langSpin.setSelection(langValues.indexOf(AppSettings.language(this)).coerceAtLeast(0))
         themeSpin.setSelection(themeValues.indexOf(AppSettings.theme(this)).coerceAtLeast(0))
 
-        val vol = AppSettings.volume(this)
-        volSeek.progress = vol
-        volLabel.text = "आवाज़: $vol%"
-
         autoSwitch.isChecked = AppSettings.autoListen(this)
-        alwaysSwitch.isChecked = AppSettings.alwaysOn(this)
+        renderBars()
+        updateListenText()
         refreshMicStatus()
     }
 
     private fun refreshMicStatus() {
-        micStatus.text = if (hasMic()) "माइक की अनुमति: मिली हुई है ✓" else "माइक की अनुमति: नहीं है"
+        micStatus.text = if (hasMic()) "माइक की अनुमति मिली हुई है" else "माइक की अनुमति नहीं है"
+    }
+
+    private fun updateListenText() {
+        listenBtn.text = if (AppSettings.alwaysOn(this)) "सुनना बंद करो" else "सुनना चालू करो"
+    }
+
+    private fun toggleListen() {
+        val on = !AppSettings.alwaysOn(this)
+        AppSettings.setAlwaysOn(this, on)
+        val svc = Intent(this, JarvisService::class.java)
+        stopService(svc)
+        if (on) {
+            if (hasMic()) startForegroundService(svc) else toast("पहले माइक की अनुमति दें")
+        }
+        updateListenText()
     }
 
     private fun fillVoices() {
@@ -308,27 +341,17 @@ class SettingsActivity : Activity(), TextToSpeech.OnInitListener {
         val pos = voiceSpin.selectedItemPosition
         AppSettings.setVoice(this, if (pos <= 0) "" else voiceNames[pos])
 
-        AppSettings.setVolume(this, volSeek.progress)
         AppSettings.setAutoListen(this, autoSwitch.isChecked)
         AppSettings.setGroqKey(this, groqIn.text.toString().trim())
         AppSettings.setGeminiKey(this, geminiIn.text.toString().trim())
 
-        applyAlwaysOn(alwaysSwitch.isChecked)
-        toast("सेटिंग सेव हो गई")
-    }
-
-    // सेवा को नए सिरे से चलाते हैं, ताकि भाषा और आवाज़ तुरंत लागू हों
-    private fun applyAlwaysOn(on: Boolean) {
-        AppSettings.setAlwaysOn(this, on)
-        val svc = Intent(this, JarvisService::class.java)
-        stopService(svc)
-        if (on) {
-            if (hasMic()) {
-                startForegroundService(svc)
-            } else {
-                toast("24 घंटे सुनने के लिए माइक की अनुमति दें")
-            }
+        // भाषा और आवाज़ लागू करने के लिए सेवा नए सिरे से चलती है
+        if (AppSettings.alwaysOn(this) && hasMic()) {
+            val svc = Intent(this, JarvisService::class.java)
+            stopService(svc)
+            startForegroundService(svc)
         }
+        toast("सेव हो गया")
     }
 
     override fun onRequestPermissionsResult(
