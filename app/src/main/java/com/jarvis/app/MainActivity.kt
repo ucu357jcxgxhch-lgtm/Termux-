@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -30,6 +31,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private var isListening = false
     private val handler = Handler(Looper.getMainLooper())
 
+    private lateinit var orb: OrbView
     private lateinit var status: TextView
     private lateinit var logView: TextView
     private lateinit var logScroll: ScrollView
@@ -56,30 +58,48 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun buildUi() {
         status = TextView(this).apply {
             text = "Jarvis online"
-            textSize = 24f
+            textSize = 22f
             gravity = Gravity.CENTER
-            setPadding(0, 0, 0, 24)
+            setTextColor(Color.WHITE)
+            setPadding(0, 0, 0, 8)
         }
+
+        orb = OrbView(this)
 
         listenBtn = makeButton("सुनना चालू करो") { toggleListening() }
 
         logView = TextView(this).apply {
-            textSize = 16f
+            textSize = 15f
+            setTextColor(0xFFB0B0B0.toInt())
             setPadding(8, 8, 8, 8)
         }
         logScroll = ScrollView(this).apply { addView(logView) }
 
+        val row1 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(listenBtn, weightParams())
+            addView(makeButton("बंद करो") { tts?.stop() }, weightParams())
+        }
+        val row2 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(makeButton("हाँ हूँ") { say("हाँ हूँ", true) }, weightParams())
+            addView(makeButton("शायरी सुनाओ") { sayRandomShayari() }, weightParams())
+        }
+
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(32, 48, 32, 32)
+            setBackgroundColor(Color.BLACK)
+            setPadding(24, 48, 24, 24)
             addView(status)
-            addView(listenBtn)
-            addView(makeButton("हाँ हूँ") { say("हाँ हूँ", true) })
-            addView(makeButton("शायरी सुनाओ") { sayRandomShayari() })
-            addView(makeButton("बंद करो") { tts?.stop() })
+            addView(
+                orb,
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+            )
+            addView(row1)
+            addView(row2)
             addView(
                 logScroll,
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(110))
             )
         }
         setContentView(root)
@@ -90,6 +110,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             text = label
             setOnClickListener { action() }
         }
+    }
+
+    private fun weightParams(): LinearLayout.LayoutParams {
+        return LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+    }
+
+    private fun dp(v: Int): Int {
+        return (v * resources.displayMetrics.density).toInt()
+    }
+
+    // ---- गोले की हालत ----
+
+    private fun settleOrb() {
+        if (tts?.isSpeaking == true) return
+        orb.mode = if (isListening) OrbView.Mode.LISTENING else OrbView.Mode.IDLE
     }
 
     // ---- बोलना ----
@@ -111,12 +146,19 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         tts?.setSpeechRate(0.95f)
         tts?.setPitch(1.1f)
         tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(utteranceId: String?) {}
+            override fun onStart(utteranceId: String?) {
+                handler.post { orb.mode = OrbView.Mode.SPEAKING }
+            }
 
             override fun onDone(utteranceId: String?) {
                 handler.postDelayed({
+                    settleOrb()
                     if (continuous && tts?.isSpeaking != true) startListening()
                 }, 400)
+            }
+
+            override fun onStop(utteranceId: String?, interrupted: Boolean) {
+                handler.postDelayed({ settleOrb() }, 300)
             }
 
             @Deprecated("Deprecated in Java")
@@ -141,6 +183,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         val mode = if (flush) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
         tts?.speak(text, mode, null, "jarvis-" + System.nanoTime())
+        orb.mode = OrbView.Mode.SPEAKING
     }
 
     private fun sayRandomShayari() {
@@ -179,6 +222,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         handler.removeCallbacksAndMessages(null)
         recognizer?.cancel()
         isListening = false
+        settleOrb()
         setStatus("सुनना बंद है")
     }
 
@@ -206,6 +250,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
 
         isListening = true
+        orb.mode = OrbView.Mode.LISTENING
         setStatus("सुन रहा हूँ...")
         recognizer?.startListening(intent)
     }
@@ -225,6 +270,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         override fun onError(error: Int) {
             isListening = false
+            settleOrb()
             when (error) {
                 SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> {
                     stopContinuous()
@@ -242,6 +288,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
         override fun onResults(results: Bundle?) {
             isListening = false
+            settleOrb()
             val text = results
                 ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                 ?.firstOrNull()
