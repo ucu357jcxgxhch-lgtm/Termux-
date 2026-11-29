@@ -5,18 +5,33 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+
       - uses: gradle/actions/setup-gradle@v4
+
       - run: gradle assembleDebug
+
       - uses: actions/upload-artifact@v4
         with:
           name: jarvis-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+
+      - name: APK को सीधे डाउनलोड के लिए रखो
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk jarvis.apk
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest jarvis.apk --title "Jarvis latest" --notes "सबसे नया बिल्ड" --target "${{ github.sha }}"
