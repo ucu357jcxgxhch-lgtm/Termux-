@@ -35,10 +35,13 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private lateinit var orb: OrbView
     private lateinit var character: CharacterView
+    private lateinit var avatarBox: FrameLayout
+    private lateinit var settingsPanel: ScrollView
     private lateinit var status: TextView
     private lateinit var logView: TextView
     private lateinit var logScroll: ScrollView
     private lateinit var listenBtn: Button
+    private lateinit var settingsBtn: Button
 
     // यहाँ अपनी 9 शायरी डालें, हर एक नए "..." में
     private val shayari = listOf(
@@ -48,6 +51,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     companion object {
         private const val REQ_MIC = 101
+        private const val PREFS = "jarvis"
+        private const val KEY_AVATAR = "avatar"
     }
 
     // ---- शुरुआत ----
@@ -56,8 +61,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         super.onCreate(savedInstanceState)
         buildUi()
 
-        val saved = getSharedPreferences("jarvis", MODE_PRIVATE)
-            .getString("avatar", "orb") ?: "orb"
+        val saved = getSharedPreferences(PREFS, MODE_PRIVATE)
+            .getString(KEY_AVATAR, "orb") ?: "orb"
         setAvatar(saved, false)
 
         tts = TextToSpeech(this, this)
@@ -75,12 +80,27 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         orb = OrbView(this)
         character = CharacterView(this).apply { visibility = View.GONE }
 
-        val avatarBox = FrameLayout(this).apply {
+        avatarBox = FrameLayout(this).apply {
             addView(orb, FrameLayout.LayoutParams(-1, -1))
             addView(character, FrameLayout.LayoutParams(-1, -1))
         }
 
+        settingsPanel = buildSettingsPanel().apply { visibility = View.GONE }
+
+        val contentBox = FrameLayout(this).apply {
+            addView(avatarBox, FrameLayout.LayoutParams(-1, -1))
+            addView(settingsPanel, FrameLayout.LayoutParams(-1, -1))
+        }
+
         listenBtn = makeButton("सुनना चालू करो") { toggleListening() }
+        settingsBtn = makeButton("सेटिंग") { toggleSettings() }
+        val stopBtn = makeButton("बंद करो") { tts?.stop() }
+
+        val bottomRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(settingsBtn, weightParams())
+            addView(stopBtn, weightParams())
+        }
 
         logView = TextView(this).apply {
             textSize = 15f
@@ -89,35 +109,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         logScroll = ScrollView(this).apply { addView(logView) }
 
-        val row1 = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            addView(listenBtn, weightParams())
-            addView(makeButton("बंद करो") { tts?.stop() }, weightParams())
-        }
-        val row2 = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            addView(makeButton("हाँ हूँ") { say("हाँ हूँ", true) }, weightParams())
-            addView(makeButton("शायरी सुनाओ") { sayRandomShayari() }, weightParams())
-        }
-        val row3 = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            addView(makeButton("गोला") { setAvatar("orb", true) }, weightParams())
-            addView(makeButton("लड़की") { setAvatar("girl", true) }, weightParams())
-            addView(makeButton("लड़का") { setAvatar("boy", true) }, weightParams())
-        }
-
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.BLACK)
             setPadding(24, 48, 24, 24)
             addView(status)
             addView(
-                avatarBox,
+                contentBox,
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
             )
-            addView(row1)
-            addView(row2)
-            addView(row3)
+            addView(
+                listenBtn,
+                LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            )
+            addView(bottomRow)
             addView(
                 logScroll,
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(90))
@@ -139,6 +147,82 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun dp(v: Int): Int {
         return (v * resources.displayMetrics.density).toInt()
+    }
+
+    // ---- सेटिंग पैनल ----
+
+    private fun buildSettingsPanel(): ScrollView {
+        val col = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, 16, 0, 16)
+            addView(sectionLabel("बातचीत"))
+            addView(makeButton("हाँ हूँ") { say("हाँ हूँ", true) })
+            addView(makeButton("शायरी सुनाओ") { sayRandomShayari() })
+            addView(sectionLabel("किरदार"))
+            addView(makeButton("गोला") { setAvatar("orb", true) })
+            addView(makeButton("लड़की") { setAvatar("girl", true) })
+            addView(makeButton("लड़का") { setAvatar("boy", true) })
+            addView(sectionLabel("वीडियो (YouTube / Instagram)"))
+            addView(makeButton("वीडियो चलाओ / रोको") { videoPlayPause() })
+            addView(makeButton("अगला वीडियो") { videoNext() })
+            addView(makeButton("पिछला वीडियो") { videoPrevious() })
+            addView(sectionLabel("ऐप"))
+            addView(makeButton("YouTube खोलो") { openApp(MediaControl.YOUTUBE, "यूट्यूब") })
+            addView(makeButton("Instagram खोलो") { openApp(MediaControl.INSTAGRAM, "इंस्टाग्राम") })
+            addView(makeButton("वापस") { toggleSettings() })
+        }
+        return ScrollView(this).apply { addView(col) }
+    }
+
+    private fun sectionLabel(text: String): TextView {
+        return TextView(this).apply {
+            this.text = text
+            textSize = 14f
+            setTextColor(0xFF7FD6C2.toInt())
+            setPadding(8, 24, 8, 4)
+        }
+    }
+
+    private fun toggleSettings() {
+        val open = settingsPanel.visibility != View.VISIBLE
+        settingsPanel.visibility = if (open) View.VISIBLE else View.GONE
+        avatarBox.visibility = if (open) View.GONE else View.VISIBLE
+        settingsBtn.text = if (open) "वापस" else "सेटिंग"
+    }
+
+    // ---- वीडियो और ऐप ----
+
+    private fun videoPlayPause() {
+        MediaControl.playPause(this)
+        say("वीडियो चलाया या रोका", true)
+    }
+
+    private fun videoNext() {
+        MediaControl.next(this)
+        say("अगला वीडियो", true)
+    }
+
+    private fun videoPrevious() {
+        MediaControl.previous(this)
+        say("पिछला वीडियो", true)
+    }
+
+    // true लौटाए तो कमांड पूरा हो गया
+    private fun handleVideo(cmd: String): Boolean {
+        return when {
+            hasAny(cmd, "अगला", "अगली", "next", "आगे") -> { videoNext(); true }
+            hasAny(cmd, "पिछला", "पिछली", "previous", "पीछे") -> { videoPrevious(); true }
+            hasAny(cmd, "चलाओ", "चला", "रोको", "रोकें", "pause", "play") -> { videoPlayPause(); true }
+            else -> false
+        }
+    }
+
+    private fun openApp(packageName: String, name: String) {
+        if (MediaControl.openApp(this, packageName)) {
+            say("$name खोल रहा हूँ", true)
+        } else {
+            say("$name ऐप इस फ़ोन में नहीं मिला", true)
+        }
     }
 
     // ---- गोला / लड़की / लड़का ----
@@ -167,9 +251,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun saveAvatar(kind: String) {
-        getSharedPreferences("jarvis", MODE_PRIVATE)
+        getSharedPreferences(PREFS, MODE_PRIVATE)
             .edit()
-            .putString("avatar", kind)
+            .putString(KEY_AVATAR, kind)
             .apply()
     }
 
@@ -382,14 +466,23 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun handleCommand(raw: String) {
         val cmd = raw.lowercase(Locale.getDefault()).trim()
 
-        when {
-            hasAny(cmd, "सुनना बंद", "बातचीत बंद", "stop listening", "exit") -> {
-                say("ठीक है, अब नहीं सुनूँगा", true)
-                stopContinuous()
-                return
-            }
+        if (hasAny(cmd, "सुनना बंद", "बातचीत बंद", "stop listening", "exit")) {
+            say("ठीक है, अब नहीं सुनूँगा", true)
+            stopContinuous()
+            return
+        }
 
+        // वीडियो के कमांड पहले; न समझें तो आगे की शर्तें देखी जाएँ
+        if (hasAny(cmd, "वीडियो", "video", "रील", "reel") && handleVideo(cmd)) {
+            if (continuous) scheduleRestart(600)
+            return
+        }
+
+        when {
             hasAny(cmd, "चुप", "रुको") -> tts?.stop()
+
+            hasAny(cmd, "इंस्टाग्राम", "इंस्टा", "instagram") ->
+                openApp(MediaControl.INSTAGRAM, "इंस्टाग्राम")
 
             // गाने का नाम पहले, ताकि "गाना लड़की..." से किरदार न बदल जाए
             hasAny(cmd, "गाना", "गाने", "song", "youtube", "यूट्यूब") -> {
