@@ -16,9 +16,9 @@ object JarvisBus {
     @Volatile var ui: Ui? = null
     @Volatile var overlay: EdgeOverlay? = null
 
-    @Volatile var mode: OrbView.Mode = OrbView.Mode.IDLE
+    @Volatile var curMode: OrbView.Mode = OrbView.Mode.IDLE
     @Volatile var running = false
-    @Volatile var status = "Jarvis तैयार हो रहा है"
+    @Volatile var curStatus = "Jarvis तैयार हो रहा है"
 
     // मॉडल कितने तैयार हैं (Updates पन्ने पर दिखता है)
     @Volatile var voskReady = false
@@ -36,7 +36,7 @@ object JarvisBus {
     }
 
     fun setMode(m: OrbView.Mode) {
-        mode = m
+        curMode = m
         main.post {
             ui?.onMode(m)
             overlay?.setMode(m)
@@ -44,7 +44,7 @@ object JarvisBus {
     }
 
     fun setStatus(text: String) {
-        status = text
+        curStatus = text
         main.post { ui?.onStatus(text) }
     }
 
