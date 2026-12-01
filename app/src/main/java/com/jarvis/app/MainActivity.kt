@@ -69,7 +69,7 @@ class MainActivity : Activity(), JarvisBus.Ui {
         character = CharacterView(this)
         character.visibility = View.GONE
         statusText = TextView(this).apply {
-            text = JarvisBus.status
+            text = JarvisBus.curStatus
             setTextColor(Ui.TEXT)
             textSize = 20f
             gravity = Gravity.CENTER
@@ -290,8 +290,8 @@ class MainActivity : Activity(), JarvisBus.Ui {
     override fun onStart() {
         super.onStart()
         JarvisBus.ui = this
-        statusText.text = JarvisBus.status
-        onMode(JarvisBus.mode)
+        statusText.text = JarvisBus.curStatus
+        onMode(JarvisBus.curMode)
         reloadChat()
     }
 
