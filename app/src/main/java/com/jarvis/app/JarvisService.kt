@@ -1,423 +1,624 @@
 package com.jarvis.app
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
+import android.content.pm.ServiceInfo
+import android.graphics.drawable.Icon
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
 import android.os.Build
-import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
+import android.os.PowerManager
+import android.os.SystemClock
 import org.json.JSONObject
 import org.vosk.Model
 import org.vosk.Recognizer
-import org.vosk.android.SpeechService
-import java.io.File
-import java.net.URL
+import org.vosk.SpeakerModel
 import java.util.Locale
-import java.util.zip.ZipInputStream
+import java.util.concurrent.Executors
+import kotlin.math.max
 
-// UI तक खबर पहुँचाने का पुल। MainActivity खुली हो, तभी उसे दिखाया जाता है
-object JarvisBus {
-    interface Ui {
-        fun onLog(line: String)
-        fun onMode(mode: OrbView.Mode)
-        fun onAvatar(kind: String)
-        fun onStatus(text: String)
-    }
-
-    @Volatile
-    var ui: Ui? = null
-    private val main = Handler(Looper.getMainLooper())
-
-    fun log(line: String) { main.post { ui?.onLog(line) } }
-    fun mode(m: OrbView.Mode) { main.post { ui?.onMode(m) } }
-    fun avatar(kind: String) { main.post { ui?.onAvatar(kind) } }
-    fun status(text: String) { main.post { ui?.onStatus(text) } }
-}
-
-// 24 घंटे चलने वाली सेवा: माइक कभी नहीं रुकता, ऑफ़लाइन Wake Word पहचानता है
-class JarvisService : Service(), TextToSpeech.OnInitListener {
-
-    private val main = Handler(Looper.getMainLooper())
-    private var tts: TextToSpeech? = null
-    private var ttsReady = false
-    private var model: Model? = null
-    private var speech: SpeechService? = null
-    private var running = false
-    private var awaitingUntil = 0L
-
-    // यहाँ अपनी 9 शायरी डालें, हर एक नए "..." में
-    private val shayari = listOf(
-        "शायरी 1 यहाँ लिखें",
-        "शायरी 2 यहाँ लिखें"
-    )
+// हमेशा चलने वाली सेवा: माइक कभी बंद नहीं होता (सिर्फ़ तब जब आप खुद "सुनना बंद" कहें)
+class JarvisService : Service() {
 
     companion object {
+        @Volatile var instance: JarvisService? = null
+        const val ACTION_STOP = "com.jarvis.app.STOP"
         private const val CHANNEL = "jarvis_listen"
-        private const val NOTE_ID = 1
-        private const val SAMPLE_RATE = 16000.0f
-        private const val MODEL_URL =
-            "https://alphacephei.com/vosk/models/vosk-model-small-hi-0.22.zip"
+        private const val NOTIF_ID = 7
+        private const val FRAME = 320            // 20 मिलीसेकंड
+        private const val PREROLL = 15           // बोलने से पहले की 300 मिलीसेकंड
+        private const val END_FRAMES = 22        // चुप्पी इतनी देर रहे तो बात खत्म (~0.45 सेकंड)
+        private const val MIN_FRAMES = 8         // इससे छोटी आवाज़ शोर मानी जाती है
+        private val HALLUCINATIONS = listOf("thank you", "thanks for watching", "subtitles", "धन्यवाद")
     }
 
-    override fun onCreate() {
-        super.onCreate()
-        makeChannel()
-        tts = TextToSpeech(this, this)
-    }
+    private val main = Handler(Looper.getMainLooper())
+    private var worker = Executors.newSingleThreadExecutor()
+
+    private var voice: VoiceOut? = null
+    private var router: Router? = null
+    private var overlay: EdgeOverlay? = null
+    private var wake: PowerManager.WakeLock? = null
+    private var audioThread: Thread? = null
+
+    @Volatile private var alive = false
+    @Volatile private var ignoreUntil = 0L
+
+    private var model: Model? = null
+    private var spkModel: SpeakerModel? = null
+    private var recGrammar: Recognizer? = null
+    private var recFree: Recognizer? = null
+
+    // आवाज़ सिखाने की हालत
+    @Volatile private var enrolling = false
+    private val enrollVecs = ArrayList<FloatArray>()
+    @Volatile private var enrollDeadline = 0L
+    @Volatile private var lastNagAt = 0L
+
+    // ---- सेवा का जीवन ----
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        startForeground(NOTE_ID, notification("Jarvis तैयार हो रहा है"))
+        AppSettings.init(this)
 
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            report("माइक की अनुमति नहीं है")
+        if (intent?.action == ACTION_STOP) {
+            AppSettings.alwaysOn = false
+            stopEverything()
             stopSelf()
             return START_NOT_STICKY
         }
 
-        if (!running) {
-            running = true
-            loadModelAndListen()
+        if (!goForeground()) {
+            stopSelf()
+            return START_NOT_STICKY
         }
+        if (!alive) startEverything()
         return START_STICKY
     }
 
     override fun onDestroy() {
-        speech?.stop()
-        speech?.shutdown()
-        speech = null
-        tts?.stop()
-        tts?.shutdown()
-        running = false
+        stopEverything()
         super.onDestroy()
     }
 
-    // ---- नोटिफिकेशन ----
-
-    private fun makeChannel() {
-        if (Build.VERSION.SDK_INT >= 26) {
-            val ch = NotificationChannel(CHANNEL, "Jarvis सुनना", NotificationManager.IMPORTANCE_LOW)
-            getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
+    private fun goForeground(): Boolean {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            JarvisBus.lastError = "माइक की अनुमति नहीं है"
+            return false
         }
-    }
 
-    private fun notification(text: String): Notification {
-        return Notification.Builder(this, CHANNEL)
-            .setContentTitle("Jarvis")
-            .setContentText(text)
+        val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        val ch = NotificationChannel(CHANNEL, "Jarvis सुन रहा है", NotificationManager.IMPORTANCE_LOW)
+        nm.createNotificationChannel(ch)
+
+        val open = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val stopIntent = Intent(this, JarvisService::class.java).setAction(ACTION_STOP)
+        val stop = PendingIntent.getService(
+            this, 1, stopIntent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val action = Notification.Action.Builder(
+            Icon.createWithResource(this, android.R.drawable.ic_media_pause), "बंद करो", stop
+        ).build()
+
+        val n = Notification.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentTitle("Jarvis सुन रहा है")
+            .setContentText("माइक चालू है")
+            .setContentIntent(open)
+            .addAction(action)
             .setOngoing(true)
             .build()
-    }
 
-    private fun report(text: String) {
-        JarvisBus.status(text)
-        main.post {
-            getSystemService(NotificationManager::class.java).notify(NOTE_ID, notification(text))
-        }
-    }
-
-    // ---- मॉडल: पहले अंदर के टुकड़ों से, नहीं मिले तो इंटरनेट से ----
-
-    private fun loadModelAndListen() {
-        Thread {
-            try {
-                val dir = File(filesDir, "model")
-                if (!File(dir, "am").exists()) {
-                    if (hasAssetParts()) extractFromAssets(dir) else downloadAndUnzip(dir)
-                }
-                report("ऑफ़लाइन मॉडल लोड हो रहा है...")
-                model = Model(dir.absolutePath)
-                main.post { startMic() }
-            } catch (e: Exception) {
-                report("मॉडल नहीं खुला: ${e.message}")
-                running = false
-            }
-        }.start()
-    }
-
-    private fun hasAssetParts(): Boolean {
         return try {
-            assets.open("model_part_00").close()
+            if (Build.VERSION.SDK_INT >= 29) {
+                startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+            } else {
+                startForeground(NOTIF_ID, n)
+            }
             true
         } catch (e: Exception) {
+            JarvisBus.lastError = "सेवा शुरू नहीं हो पाई: " + (e.message ?: "")
             false
         }
     }
 
-    private fun extractFromAssets(target: File) {
-        report("मॉडल अंदर से खुल रहा है...")
-        val zipFile = File(filesDir, "model.zip")
-        zipFile.outputStream().use { out ->
-            var i = 0
-            while (true) {
-                val part = try {
-                    assets.open("model_part_%02d".format(i))
-                } catch (e: Exception) {
-                    null
-                } ?: break
-                part.use { it.copyTo(out) }
-                i++
+    private fun startEverything() {
+        alive = true
+        instance = this
+        JarvisBus.running = true
+        worker = Executors.newSingleThreadExecutor()
+
+        val pm = getSystemService(POWER_SERVICE) as PowerManager
+        wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "jarvis:listen").also {
+            try {
+                it.acquire()
+            } catch (e: Exception) {
             }
         }
-        unzip(zipFile, target)
-        zipFile.delete()
+
+        voice = VoiceOut(this) { speaking -> onSpeaking(speaking) }
+        router = Router(this)
+
+        val ov = EdgeOverlay(this)
+        overlay = ov
+        JarvisBus.overlay = ov
+        if (AppSettings.edgeLight) ov.show()
+
+        JarvisBus.setMode(OrbView.Mode.IDLE)
+        JarvisBus.setStatus("मॉडल तैयार हो रहे हैं...")
+
+        audioThread = Thread({ audioMain() }, "jarvis-audio").also { it.start() }
     }
 
-    private fun downloadAndUnzip(target: File) {
-        report("आवाज़ का मॉडल डाउनलोड हो रहा है...")
-        val zipFile = File(filesDir, "model.zip")
-        URL(MODEL_URL).openStream().use { input ->
-            zipFile.outputStream().use { out -> input.copyTo(out) }
+    private fun stopEverything() {
+        if (!alive && instance == null) return
+        alive = false
+        try {
+            audioThread?.join(1500)
+        } catch (e: Exception) {
         }
-        unzip(zipFile, target)
-        zipFile.delete()
+
+        try { recGrammar?.close() } catch (e: Throwable) {}
+        try { recFree?.close() } catch (e: Throwable) {}
+        try { spkModel?.close() } catch (e: Throwable) {}
+        try { model?.close() } catch (e: Throwable) {}
+        recGrammar = null
+        recFree = null
+        spkModel = null
+        model = null
+
+        voice?.shutdown()
+        voice = null
+        overlay?.hide()
+        overlay = null
+        JarvisBus.overlay = null
+
+        try {
+            wake?.let { if (it.isHeld) it.release() }
+        } catch (e: Exception) {
+        }
+        wake = null
+
+        worker.shutdownNow()
+        JarvisBus.running = false
+        JarvisBus.setMode(OrbView.Mode.IDLE)
+        JarvisBus.setStatus("सुनना बंद है")
+        instance = null
+        try {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        } catch (e: Exception) {
+        }
     }
 
-    private fun unzip(zipFile: File, target: File) {
-        ZipInputStream(zipFile.inputStream()).use { zin ->
-            var entry = zin.nextEntry
-            while (entry != null) {
-                // ऊपर का फ़ोल्डर नाम हटाकर सीधे model के अंदर रखते हैं
-                val rel = entry.name.substringAfter('/', "")
-                if (rel.isNotEmpty()) {
-                    val out = File(target, rel)
-                    if (entry.isDirectory) {
-                        out.mkdirs()
-                    } else {
-                        out.parentFile?.mkdirs()
-                        out.outputStream().use { zin.copyTo(it) }
+    // ---- दूसरों के लिए ----
+
+    fun say(text: String, quick: Boolean) {
+        JarvisBus.log("Jarvis: $text")
+        voice?.speak(text, quick)
+    }
+
+    fun stopSpeaking() {
+        voice?.stop()
+    }
+
+    fun stopListeningSoon() {
+        AppSettings.alwaysOn = false
+        main.postDelayed({
+            stopEverything()
+            stopSelf()
+        }, 2200)
+    }
+
+    fun refreshOverlay() {
+        main.post {
+            if (AppSettings.edgeLight) overlay?.show() else overlay?.hide()
+        }
+    }
+
+    fun launchCamera(mode: String) {
+        try {
+            val i = Intent(this, CameraActivity::class.java)
+            i.putExtra("mode", mode)
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(i)
+        } catch (e: Exception) {
+            say("कैमरा नहीं खुल पाया, ऐप खोलकर फिर कहिए", true)
+        }
+    }
+
+    fun startVoiceEnroll() {
+        enrollVecs.clear()
+        enrolling = true
+        enrollDeadline = SystemClock.elapsedRealtime() + 90_000
+        say("ठीक है, अब तीन अलग-अलग वाक्य बोलिए, हर वाक्य थोड़ा लंबा रखिए", true)
+    }
+
+    fun onTermuxResult(label: String, exit: Int, out: String, err: String, errmsg: String) {
+        JarvisBus.log("Termux[$label] exit=$exit " + (err.ifBlank { out }).take(120))
+        if (errmsg.isNotBlank()) {
+            say("Termux में गड़बड़ हुई", true)
+            JarvisBus.lastError = errmsg
+            return
+        }
+        when (label) {
+            "update" -> say(if (exit == 0) "पैकेज अपडेट पूरा हो गया" else "अपडेट में गड़बड़ हुई", true)
+            "bring" -> when {
+                out.contains("NOZIP") -> say("डाउनलोड में कोई ज़िप फाइल नहीं मिली", true)
+                exit == 0 -> say("ज़िप फाइल फोल्डर में आ गई", true)
+                else -> say("ज़िप लाने में गड़बड़ हुई", true)
+            }
+            "unzip" -> when {
+                out.contains("NOZIP") -> say("इस फोल्डर में कोई ज़िप फाइल नहीं है", true)
+                exit == 0 -> say("ज़िप खुल गई", true)
+                else -> say("ज़िप खोलने में गड़बड़ हुई", true)
+            }
+            else -> {}
+        }
+    }
+
+    private fun onSpeaking(speaking: Boolean) {
+        if (speaking) {
+            JarvisBus.setMode(OrbView.Mode.SPEAKING)
+        } else {
+            ignoreUntil = SystemClock.elapsedRealtime() + 350
+            JarvisBus.setMode(OrbView.Mode.IDLE)
+        }
+    }
+
+    // ---- सुनने का मुख्य चक्र ----
+
+    private fun audioMain() {
+        loadModels()
+        JarvisBus.setStatus("मैं सुन रहा हूँ")
+        say("Jarvis online", true)
+        try {
+            listenLoop()
+        } catch (e: Throwable) {
+            JarvisBus.lastError = "सुनने का चक्र रुका: " + (e.message ?: e.javaClass.simpleName)
+            JarvisBus.setStatus("सुनना रुक गया")
+        }
+    }
+
+    private fun loadModels() {
+        try {
+            val dir = ModelStore.voskDir(this)
+            if (dir != null) {
+                val m = Model(dir.absolutePath)
+                model = m
+                recGrammar = Recognizer(m, 16000f, Phrases.grammarJson())
+                JarvisBus.voskReady = true
+
+                val spkDir = ModelStore.spkDir(this)
+                if (spkDir != null) {
+                    val sm = SpeakerModel(spkDir.absolutePath)
+                    spkModel = sm
+                    recFree = Recognizer(m, 16000f, sm)
+                    JarvisBus.spkReady = true
+                } else {
+                    recFree = Recognizer(m, 16000f)
+                }
+            } else {
+                JarvisBus.lastError = "Vosk हिंदी मॉडल ऐप में नहीं मिला"
+            }
+        } catch (e: Throwable) {
+            JarvisBus.lastError = "मॉडल खुले नहीं: " + (e.message ?: e.javaClass.simpleName)
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun openRecord(): AudioRecord? {
+        val min = AudioRecord.getMinBufferSize(
+            16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
+        )
+        val size = max(min, 16000 * 2)
+        for (src in intArrayOf(MediaRecorder.AudioSource.VOICE_RECOGNITION, MediaRecorder.AudioSource.MIC)) {
+            try {
+                val r = AudioRecord(
+                    src, 16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, size
+                )
+                if (r.state == AudioRecord.STATE_INITIALIZED) {
+                    r.startRecording()
+                    if (r.recordingState == AudioRecord.RECORDSTATE_RECORDING) return r
+                }
+                r.release()
+            } catch (e: Exception) {
+            }
+        }
+        return null
+    }
+
+    private fun feed(buf: ShortArray, n: Int) {
+        try {
+            recGrammar?.acceptWaveForm(buf, n)
+            recFree?.acceptWaveForm(buf, n)
+        } catch (e: Throwable) {
+        }
+    }
+
+    private fun listenLoop() {
+        val frame = ShortArray(FRAME)
+        val preroll = Array(PREROLL) { ShortArray(FRAME) }
+        var prePos = 0
+        var preCount = 0
+
+        val utter = ShortArray(16000 * 12)
+        var uLen = 0
+
+        var inSpeech = false
+        var voicedRun = 0
+        var silenceRun = 0
+        var speechFrames = 0
+        var frameNo = 0
+        var handled = false
+        var noise = 250.0
+        var rec: AudioRecord? = null
+
+        while (alive) {
+            if (rec == null) {
+                rec = openRecord()
+                if (rec == null) {
+                    Thread.sleep(1000)
+                    continue
+                }
+            }
+
+            val n = rec.read(frame, 0, FRAME)
+            if (n <= 0) {
+                // माइक अटका तो फिर से खोलो (बंद नहीं रहने देते)
+                try { rec.stop() } catch (e: Exception) {}
+                try { rec.release() } catch (e: Exception) {}
+                rec = null
+                Thread.sleep(300)
+                continue
+            }
+
+            val now = SystemClock.elapsedRealtime()
+
+            // आवाज़ सीखना बहुत देर चले तो रद्द
+            if (enrolling && now > enrollDeadline) {
+                enrolling = false
+                say("आवाज़ सीखना रद्द किया", true)
+            }
+
+            // अपनी ही आवाज़ न सुनें
+            if (voice?.speaking == true || now < ignoreUntil) {
+                inSpeech = false
+                voicedRun = 0
+                uLen = 0
+                handled = false
+                preCount = 0
+                continue
+            }
+
+            val level = AudioUtil.rms(frame, n)
+            val loud = level > max(noise * 3.0, 500.0)
+
+            if (!inSpeech) {
+                System.arraycopy(frame, 0, preroll[prePos], 0, n)
+                prePos = (prePos + 1) % PREROLL
+                if (preCount < PREROLL) preCount++
+
+                if (!loud) {
+                    noise = (noise * 0.98 + level * 0.02).coerceIn(80.0, 1500.0)
+                    voicedRun = 0
+                    continue
+                }
+                voicedRun++
+                if (voicedRun >= 2) {
+                    inSpeech = true
+                    silenceRun = 0
+                    speechFrames = voicedRun
+                    frameNo = 0
+                    handled = false
+                    uLen = 0
+
+                    try { recGrammar?.reset() } catch (e: Throwable) {}
+                    try { recFree?.reset() } catch (e: Throwable) {}
+
+                    // बोलने से ठीक पहले का हिस्सा भी जोड़ो
+                    val start = if (preCount < PREROLL) 0 else prePos
+                    for (k in 0 until preCount) {
+                        val f = preroll[(start + k) % PREROLL]
+                        if (uLen + FRAME <= utter.size) {
+                            System.arraycopy(f, 0, utter, uLen, FRAME)
+                            uLen += FRAME
+                        }
+                        feed(f, FRAME)
+                    }
+                    JarvisBus.setMode(OrbView.Mode.LISTENING)
+                }
+                continue
+            }
+
+            // बोलने के बीच
+            if (uLen + n <= utter.size) {
+                System.arraycopy(frame, 0, utter, uLen, n)
+                uLen += n
+            }
+            feed(frame, n)
+            frameNo++
+            if (loud) {
+                silenceRun = 0
+                speechFrames++
+            } else {
+                silenceRun++
+            }
+
+            // आधी बात पर तुरंत चलाना (आवाज़-लॉक बंद हो तब ही, वरना पहले आवाज़ जाँचनी होती है)
+            if (!handled && frameNo % 5 == 0 && !enrolling && !AppSettings.voiceLockActive()) {
+                val partial = try {
+                    JSONObject(recGrammar?.partialResult ?: "{}").optString("partial", "")
+                } catch (e: Throwable) {
+                    ""
+                }
+                val act = if (partial.isBlank()) null else Phrases.instant(partial)
+                if (act != null) {
+                    handled = true
+                    JarvisBus.log("तुम: $partial")
+                    main.post { router?.runAct(act) }
+                }
+            }
+
+            val tooLong = uLen >= utter.size - FRAME
+            if (silenceRun >= END_FRAMES || tooLong) {
+                val gJson = try { recGrammar?.finalResult ?: "" } catch (e: Throwable) { "" }
+                val fJson = try { recFree?.finalResult ?: "" } catch (e: Throwable) { "" }
+                val samples = utter.copyOf(uLen)
+                val wasHandled = handled
+                val frames = speechFrames
+
+                inSpeech = false
+                voicedRun = 0
+                silenceRun = 0
+                uLen = 0
+                handled = false
+                preCount = 0
+                JarvisBus.setMode(OrbView.Mode.IDLE)
+
+                if (!wasHandled && frames >= MIN_FRAMES) {
+                    try {
+                        worker.execute {
+                            try {
+                                process(samples, gJson, fJson, frames)
+                            } catch (e: Throwable) {
+                                JarvisBus.lastError = "कमांड में गड़बड़: " + (e.message ?: "")
+                            }
+                        }
+                    } catch (e: Exception) {
                     }
                 }
-                zin.closeEntry()
-                entry = zin.nextEntry
             }
         }
+
+        try { rec?.stop() } catch (e: Exception) {}
+        try { rec?.release() } catch (e: Exception) {}
     }
 
-    private fun startMic() {
-        val m = model ?: return
-        speech = SpeechService(Recognizer(m, SAMPLE_RATE), SAMPLE_RATE)
-        speech?.startListening(voskListener)
-        JarvisBus.mode(OrbView.Mode.LISTENING)
-        report("सुन रहा हूँ... (हमेशा चालू)")
-        say("${AppSettings.name(this)} online", true)
-    }
+    // ---- एक पूरी बात का हिसाब ----
 
-    // ---- माइक से मिली बात ----
-
-    private val voskListener = object : org.vosk.android.RecognitionListener {
-        override fun onPartialResult(hypothesis: String?) {}
-
-        override fun onResult(hypothesis: String?) {
-            handleRecognized(textOf(hypothesis))
-        }
-
-        override fun onFinalResult(hypothesis: String?) {}
-
-        override fun onError(exception: Exception?) {
-            report("माइक में दिक्कत: ${exception?.message}")
-        }
-
-        override fun onTimeout() {}
-    }
-
-    private fun textOf(json: String?): String {
+    private fun spkVector(json: String): FloatArray? {
         return try {
-            JSONObject(json ?: "").optString("text", "")
+            val arr = JSONObject(json).optJSONArray("spk") ?: return null
+            FloatArray(arr.length()) { arr.getDouble(it).toFloat() }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun textOf(json: String): String {
+        return try {
+            JSONObject(json).optString("text", "")
         } catch (e: Exception) {
             ""
         }
     }
 
-    private fun handleRecognized(raw: String) {
-        // Jarvis खुद बोल रहा हो, तो उसकी अपनी आवाज़ को कमांड न माने
-        if (raw.isBlank() || tts?.isSpeaking == true) return
-        logLine("तुम: $raw")
+    private fun process(samples: ShortArray, gJson: String, fJson: String, frames: Int) {
+        val spk = spkVector(fJson)
 
-        val text = raw.lowercase(Locale.getDefault()).trim()
-        val wake = AppSettings.wakeWord(this).lowercase(Locale.getDefault()).trim()
-        val now = System.currentTimeMillis()
-        val hasWake = wake.isNotEmpty() && text.contains(wake)
-
-        when {
-            hasWake -> {
-                val rest = text.replace(wake, "").trim()
-                if (rest.isEmpty()) {
-                    awaitingUntil = now + 8000
-                    say("हाँ, बोलो", true)
-                } else {
-                    awaitingUntil = 0
-                    handleCommand(rest)
-                }
-            }
-            now < awaitingUntil || AppSettings.autoListen(this) -> {
-                awaitingUntil = 0
-                handleCommand(text)
-            }
-        }
-    }
-
-    // ---- कमांड ----
-
-    private fun handleCommand(cmd: String) {
-        if (hasAny(cmd, "वीडियो", "video", "रील", "reel") && handleVideo(cmd)) return
-
-        when {
-            hasAny(cmd, "चुप", "रुको") -> tts?.stop()
-
-            hasAny(cmd, "इंस्टाग्राम", "इंस्टा", "instagram") ->
-                openApp(MediaControl.INSTAGRAM, "इंस्टाग्राम")
-
-            hasAny(cmd, "गाना", "गाने", "song", "youtube", "यूट्यूब") -> {
-                val (spoken, url) = youtubeTarget(cmd)
-                say(spoken, true)
-                openUrl(url)
-            }
-
-            hasAny(cmd, "गोला", "गोल", "orb") -> setAvatar("orb")
-
-            hasAny(cmd, "लड़की", "लडकी", "girl") -> setAvatar("girl")
-
-            hasAny(cmd, "लड़का", "लडका", "boy") -> setAvatar("boy")
-
-            hasAny(cmd, "समय", "टाइम", "time") ->
-                say("अभी समय है " + timeText(), true)
-
-            hasAny(cmd, "तारीख", "तिथि", "date") ->
-                say("आज " + dateText() + " है", true)
-
-            hasAny(cmd, "शायरी", "शेर", "shayari") -> say(shayari.random(), false)
-
-            hasAny(cmd, "गूगल", "google") -> {
-                val (spoken, url) = googleTarget(cmd)
-                say(spoken, true)
-                openUrl(url)
-            }
-
-            else -> {
-                val answer = Calc.answer(cmd)
-                when {
-                    answer != null -> say(answer, true)
-                    hasAny(cmd, "जार्विस", "जारविस", "jarvis", "हेलो", "hello") -> say("हाँ हूँ", true)
-                    else -> say("मुझे यह समझ नहीं आया", true)
-                }
-            }
-        }
-    }
-
-    private fun handleVideo(cmd: String): Boolean {
-        return when {
-            hasAny(cmd, "अगला", "अगली", "next", "आगे") -> {
-                MediaControl.next(this)
-                say("अगला वीडियो", true)
-                true
-            }
-            hasAny(cmd, "पिछला", "पिछली", "previous", "पीछे") -> {
-                MediaControl.previous(this)
-                say("पिछला वीडियो", true)
-                true
-            }
-            hasAny(cmd, "चलाओ", "चला", "रोको", "रोकें", "pause", "play") -> {
-                MediaControl.playPause(this)
-                say("वीडियो चलाया या रोका", true)
-                true
-            }
-            else -> false
-        }
-    }
-
-    private fun openApp(pkg: String, name: String) {
-        val intent = packageManager.getLaunchIntentForPackage(pkg)
-        if (intent == null) {
-            say("$name ऐप इस फ़ोन में नहीं मिला", true)
+        // 1. आवाज़ सीखना
+        if (enrolling) {
+            handleEnroll(spk, frames)
             return
         }
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        startActivity(intent)
-        say("$name खोल रहा हूँ", true)
+
+        // 2. क्या यह मालिक की आवाज़ है?
+        if (AppSettings.voiceLockActive() && spkModel != null) {
+            val owner = AppSettings.ownerVoice
+            if (owner != null) {
+                if (spk == null) {
+                    JarvisBus.log("आवाज़ बहुत छोटी थी, अनदेखा किया")
+                    return
+                }
+                val d = AudioUtil.cosineDistance(owner, spk)
+                if (d > AppSettings.voiceThreshold / 100.0) {
+                    JarvisBus.log("अनजान आवाज़ (दूरी %.2f), अनदेखा किया".format(Locale.US, d))
+                    return
+                }
+            }
+        }
+
+        // 3. तय कमांड, तुरंत (ऑफ़लाइन)
+        val g = textOf(gJson)
+        if (g.isNotBlank() && !g.contains("[unk]")) {
+            val act = Phrases.instant(g)
+            if (act != null) {
+                JarvisBus.log("तुम: $g")
+                main.post { router?.runAct(act) }
+                return
+            }
+        }
+
+        // 4. बाकी सब: Groq Whisper, न चले तो ऑफ़लाइन लिखा हुआ
+        var text: String? = null
+        val key = AppSettings.groqKey
+        if (key.isNotBlank()) {
+            val r = GroqClient.transcribe(key, AudioUtil.wav(samples, samples.size))
+            if (r.text != null) {
+                text = r.text
+                JarvisBus.lastError = ""
+            } else {
+                JarvisBus.lastError = r.error ?: ""
+            }
+        }
+        if (text.isNullOrBlank()) {
+            val offline = textOf(fJson)
+            if (offline.isNotBlank()) text = offline
+        }
+
+        val finalText: String = text ?: ""
+        if (finalText.isBlank()) {
+            if (key.isBlank() && !JarvisBus.voskReady) nag()
+            return
+        }
+
+        val low = finalText.lowercase(Locale.ROOT).trim()
+        if (low.length < 2 || HALLUCINATIONS.any { low == it || low == "$it." }) return
+
+        JarvisBus.log("तुम: $finalText")
+        main.post { router?.handleText(finalText) }
     }
 
-    private fun openUrl(url: String) {
-        try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        } catch (e: Exception) {
-            say("यह खोल नहीं पाया", true)
+    private fun handleEnroll(spk: FloatArray?, frames: Int) {
+        if (spk == null || frames < 40) {
+            say("थोड़ा लंबा वाक्य बोलिए", true)
+            return
+        }
+        enrollVecs.add(spk)
+        if (enrollVecs.size < 3) {
+            say("ठीक है, अब अगला वाक्य", true)
+            return
+        }
+        val avg = AudioUtil.mean(enrollVecs)
+        enrolling = false
+        if (avg != null) {
+            AppSettings.ownerVoice = avg
+            say("आपकी आवाज़ याद कर ली। अब सिर्फ़ आपकी आवाज़ पर चलूँगा", true)
+        } else {
+            say("आवाज़ याद नहीं हो पाई, फिर कोशिश कीजिए", true)
         }
     }
 
-    private fun setAvatar(kind: String) {
-        AppSettings.setAvatar(this, kind)
-        JarvisBus.avatar(kind)
-        say(
-            when (kind) {
-                "girl" -> "लड़की हाज़िर है"
-                "boy" -> "लड़का हाज़िर है"
-                else -> "गोला हाज़िर है"
-            },
-            true
-        )
-    }
-
-    // ---- बोलना ----
-
-    private fun logLine(line: String) {
-        JarvisBus.log(line)
-        AppSettings.addHistory(this, line)
-    }
-
-    private fun say(text: String, flush: Boolean) {
-        logLine("${AppSettings.name(this)}: $text")
-        if (!ttsReady) return
-
-        val params = Bundle()
-        params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, AppSettings.volume(this) / 100f)
-        val mode = if (flush) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
-        tts?.speak(text, mode, params, "j-" + System.nanoTime())
-    }
-
-    override fun onInit(status: Int) {
-        if (status != TextToSpeech.SUCCESS) return
-
-        val locale = if (AppSettings.language(this) == "en") Locale.US else Locale("hi", "IN")
-        tts?.setLanguage(locale)
-
-        val savedVoice = AppSettings.voice(this)
-        if (savedVoice.isNotEmpty()) {
-            tts?.voices?.firstOrNull { it.name == savedVoice }?.let { tts?.setVoice(it) }
-        }
-        tts?.setSpeechRate(0.95f)
-        tts?.setPitch(1.1f)
-
-        // लाइट का रंग बदलने के लिए: बोलते समय लाल, बाद में सुनने वाला रंग
-        tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(utteranceId: String?) {
-                JarvisBus.mode(OrbView.Mode.SPEAKING)
-            }
-
-            override fun onDone(utteranceId: String?) {
-                if (tts?.isSpeaking != true) JarvisBus.mode(OrbView.Mode.LISTENING)
-            }
-
-            @Deprecated("Deprecated in Java")
-            override fun onError(utteranceId: String?) {
-                JarvisBus.mode(OrbView.Mode.LISTENING)
-            }
-        })
-        ttsReady = true
-    }
-
-    private fun hasAny(text: String, vararg words: String): Boolean {
-        return words.any { text.contains(it) }
+    // सुनने का कोई साधन नहीं हो तो मिनट में एक बार बताओ
+    private fun nag() {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastNagAt < 60_000) return
+        lastNagAt = now
+        say("सुनने का कोई साधन तैयार नहीं है, सेटिंग में Groq की चाबी डालिए", true)
     }
 }
