@@ -11,8 +11,22 @@ android {
         applicationId = "com.jarvis.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = 3
+        versionName = "3.0"
+    }
+
+    // हर बिल्ड पर एक ही चाबी से दस्तख़त, ताकि नया APK पुराने के ऊपर इंस्टॉल हो
+    // और सेटिंग, चाबियाँ, आवाज़/चेहरे की छाप मिटें नहीं
+    signingConfigs {
+        getByName("debug") {
+            val ks = rootProject.file("app/debug.keystore")
+            if (ks.exists()) {
+                storeFile = ks
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
     }
 
     buildTypes {
@@ -32,8 +46,6 @@ android {
 }
 
 dependencies {
-    implementation("androidx.core:core-ktx:1.13.1")
-    implementation("androidx.appcompat:appcompat:1.7.0")
-    // Vosk ऑफ़लाइन सुनने के लिए (वर्शन बिल्ड से पहले जाँच लें)
     implementation("com.alphacephei:vosk-android:0.3.47")
+    implementation("org.tensorflow:tensorflow-lite:2.14.0")
 }
