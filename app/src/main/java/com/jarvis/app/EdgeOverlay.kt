@@ -140,7 +140,7 @@ class EdgeOverlay(private val ctx: Context) {
         return try {
             wm.addView(v, lp)
             view = v
-            v.setColorMode(JarvisBus.mode)
+            v.setColorMode(JarvisBus.curMode)
             true
         } catch (e: Exception) {
             JarvisBus.lastError = "किनारे की रोशनी नहीं लग पाई: " + (e.message ?: "")
