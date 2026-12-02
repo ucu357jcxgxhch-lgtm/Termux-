@@ -144,10 +144,17 @@ class Router(private val s: JarvisService) {
         }
     }
 
+    // यूट्यूब ऐप में ही खोलो (खोज का पता भी साथ रहे); ऐप न हो तो ब्राउज़र में
     private fun openYoutube(url: String) {
-        if (!MediaControl.openApp(ctx, MediaControl.YOUTUBE)) {
-            if (!MediaControl.openUrl(ctx, url)) s.say("यह खोल नहीं पाया", true)
+        try {
+            val i = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
+            i.setPackage(MediaControl.YOUTUBE)
+            i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            ctx.startActivity(i)
+            return
+        } catch (e: Exception) {
         }
+        if (!MediaControl.openUrl(ctx, url)) s.say("यह खोल नहीं पाया", true)
     }
 
     private fun openInstagram() {

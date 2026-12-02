@@ -11,6 +11,7 @@ import java.util.Locale
 private val youtubeFiller = listOf(
     "गाना", "गाने", "चलाओ", "चला", "बजाओ", "लगाओ", "सुनाओ", "सुना",
     "youtube", "यूट्यूब", "पर", "पे", "play", "song", "on", "खोलो",
+    "खोजो", "खोज", "सर्च", "search", "वीडियो", "के",
     "open", "jarvis", "जार्विस", "जारविस", "करो", "दो"
 )
 
