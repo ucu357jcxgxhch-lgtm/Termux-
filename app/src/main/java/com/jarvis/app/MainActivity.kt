@@ -12,6 +12,7 @@ import android.os.Bundle
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
+import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -40,8 +41,11 @@ class MainActivity : Activity(), JarvisBus.Ui {
         super.onCreate(savedInstanceState)
         AppSettings.init(this)
 
-        window.statusBarColor = Ui.BG
-        window.navigationBarColor = Ui.BG
+        window.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
+        window.statusBarColor = Color.TRANSPARENT
+        window.navigationBarColor = Color.TRANSPARENT
+        window.decorView.systemUiVisibility =
+            View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
 
         build()
         applyAvatar(AppSettings.avatar)
@@ -57,6 +61,10 @@ class MainActivity : Activity(), JarvisBus.Ui {
 
         val column = LinearLayout(this)
         column.orientation = LinearLayout.VERTICAL
+        root.setOnApplyWindowInsetsListener { _, ins ->
+            column.setPadding(0, ins.systemWindowInsetTop, 0, ins.systemWindowInsetBottom)
+            ins
+        }
 
         content = FrameLayout(this)
         column.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))

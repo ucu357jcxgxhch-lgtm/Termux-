@@ -1,5 +1,6 @@
 package com.jarvis.app
 
+import android.accessibilityservice.AccessibilityService
 import android.content.Context
 import org.json.JSONArray
 import java.util.Locale
@@ -75,7 +76,6 @@ class Router(private val s: JarvisService) {
     // ---- तय काम ----
 
     fun runAct(a: Act) {
-        JarvisBus.log("काम: $a")
         when (a) {
             Act.OPEN_YT, Act.SONG -> {
                 s.say(ack(a) ?: "ठीक है", true)
@@ -174,6 +174,31 @@ class Router(private val s: JarvisService) {
         when {
             has(cmd, "सुनना बंद", "बातचीत बंद", "stop listening") -> runAct(Act.LISTEN_OFF)
 
+            has(cmd, "आवाज") && has(cmd, "सीख") -> runAct(Act.LEARN_VOICE)
+
+            has(cmd, "चेहरा") && has(cmd, "सीख") -> runAct(Act.LEARN_FACE)
+
+            has(cmd, "लिखो", "टाइप करो", "type") -> typeWrite(raw)
+
+            has(cmd, "मिटाओ", "साफ करो") && has(cmd, "लिखा", "टेक्स्ट", "लिखाई", "सब") -> clearWrite()
+
+            has(cmd, "नीचे स्क्रॉल", "स्क्रॉल नीचे", "scroll down") -> scroll(true)
+
+            has(cmd, "ऊपर स्क्रॉल", "स्क्रॉल ऊपर", "scroll up") -> scroll(false)
+
+            has(cmd, "वापस जाओ", "पीछे जाओ") -> globalAct(AccessibilityService.GLOBAL_ACTION_BACK, "वापस जा रहा हूँ")
+
+            has(cmd, "होम जाओ", "होम स्क्रीन") -> globalAct(AccessibilityService.GLOBAL_ACTION_HOME, "होम स्क्रीन पर जा रहा हूँ")
+
+            has(cmd, "हाल के ऐप") -> globalAct(AccessibilityService.GLOBAL_ACTION_RECENTS, "हाल के ऐप खोल रहा हूँ")
+
+            has(cmd, "बटन दबाओ", "क्लिक करो") -> clickWord(cmd)
+
+            has(cmd, "वीडियो") && has(cmd, "चलाओ", "प्ले") -> {
+                MediaControl.play(ctx)
+                s.say("चला दिया", true)
+            }
+
             has(cmd, "याद की हुई बातें साफ", "याद साफ", "मेमोरी साफ") -> {
                 AppSettings.clearMemory()
                 s.say("याद की हुई सारी बातें मिटा दीं", true)
@@ -259,6 +284,61 @@ class Router(private val s: JarvisService) {
 
             else -> fallback(raw, cmd)
         }
+    }
+
+    private fun typeWrite(raw: String) {
+        val acc = JarvisAccess.instance
+        if (acc == null) {
+            s.say("पहले एक्सेसिबिलिटी चालू कीजिए, सेटिंग में बटन है", true)
+            return
+        }
+        val text = stripWords(norm(raw), listOf("लिखो", "टाइप", "करो", "type", "लिख", "दो"))
+        if (text.isBlank()) {
+            s.say("क्या लिखूँ?", true)
+            return
+        }
+        s.say(if (acc.typeText(text)) "लिख दिया" else "यहाँ लिखने की जगह नहीं मिली", true)
+    }
+
+    private fun clearWrite() {
+        val acc = JarvisAccess.instance
+        if (acc == null) {
+            s.say("पहले एक्सेसिबिलिटी चालू कीजिए", true)
+            return
+        }
+        s.say(if (acc.clearText()) "मिटा दिया" else "यहाँ लिखने की जगह नहीं मिली", true)
+    }
+
+    private fun scroll(down: Boolean) {
+        val acc = JarvisAccess.instance
+        if (acc == null) {
+            s.say("पहले एक्सेसिबिलिटी चालू कीजिए", true)
+            return
+        }
+        s.say(if (acc.scroll(down)) "स्क्रॉल किया" else "यहाँ स्क्रॉल नहीं हो पाया", true)
+    }
+
+    private fun globalAct(code: Int, ok: String) {
+        val acc = JarvisAccess.instance
+        if (acc == null) {
+            s.say("पहले एक्सेसिबिलिटी चालू कीजिए", true)
+            return
+        }
+        s.say(if (acc.performGlobalAction(code)) ok else "यह नहीं हो पाया", true)
+    }
+
+    private fun clickWord(cmd: String) {
+        val acc = JarvisAccess.instance
+        if (acc == null) {
+            s.say("पहले एक्सेसिबिलिटी चालू कीजिए", true)
+            return
+        }
+        val label = stripWords(cmd, listOf("बटन", "दबाओ", "दबा", "क्लिक", "करो", "click", "दो"))
+        if (label.isBlank()) {
+            s.say("कौन सा बटन दबाऊँ?", true)
+            return
+        }
+        s.say(if (acc.clickText(label)) "दबा दिया" else "$label नहीं मिला", true)
     }
 
     private fun fallback(raw: String, cmd: String) {

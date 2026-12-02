@@ -148,6 +148,17 @@ class SettingsPage(private val a: MainActivity) {
         })
         add(Ui.button(a, "फोल्डर घर (~) पर लौटाओ") { AppSettings.termuxDir = "~"; refresh() })
 
+        // ---- दूसरे ऐप चलाना ----
+        box.addView(Ui.header(a, "दूसरे ऐप चलाना"))
+        add(Ui.note(a, "लिखना, बटन दबाना और स्क्रॉल करने के लिए इसे चालू कीजिए। यह फ़ोन की एक्सेसिबिलिटी सेटिंग में चालू होता है।"))
+        add(status { if (JarvisAccess.instance != null) "एक्सेसिबिलिटी चालू है ✓" else "एक्सेसिबिलिटी बंद है" })
+        add(Ui.button(a, "एक्सेसिबिलिटी सेटिंग खोलो") {
+            try {
+                a.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            } catch (e: Exception) {
+            }
+        })
+
         // ---- किरदार ----
         box.addView(Ui.header(a, "किरदार"))
         add(Ui.row(
