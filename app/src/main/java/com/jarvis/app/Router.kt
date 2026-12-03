@@ -8,7 +8,8 @@ import java.util.Locale
 // जो काम बिना कुछ और सुने तुरंत हो सकते हैं
 enum class Act {
     OPEN_YT, OPEN_INSTA, SONG, TIME, DATE, STOP, UPDATE, BRING_ZIP, UNZIP,
-    PHOTO, WHERE, WHO, LEARN_VOICE, LEARN_FACE, LISTEN_OFF, SHAYARI, FOLDER_SHOW
+    PHOTO, WHERE, WHO, LEARN_VOICE, LEARN_FACE, LISTEN_OFF, SHAYARI, FOLDER_SHOW,
+    OPEN_PLAY, OPEN_FB
 }
 
 // तय कमांड-वाक्य: इन्हीं से Vosk की "सूची" बनती है और यही तुरंत पकड़े जाते हैं
@@ -17,6 +18,8 @@ object Phrases {
     private val raw: List<Pair<Act, List<String>>> = listOf(
         Act.OPEN_YT to listOf("यूट्यूब खोलो", "यूट्यूब खोल दो", "यूट्यूब चलाओ"),
         Act.OPEN_INSTA to listOf("इंस्टाग्राम खोलो", "इंस्टा खोलो", "इंस्टाग्राम खोल दो"),
+        Act.OPEN_PLAY to listOf("प्ले स्टोर खोलो", "प्ले स्टोर खोल दो"),
+        Act.OPEN_FB to listOf("फेसबुक खोलो", "फेसबुक खोल दो"),
         Act.SONG to listOf("गाना चलाओ", "गाना लगाओ", "गाना बजाओ", "गाने चलाओ"),
         Act.TIME to listOf("समय बताओ", "टाइम बताओ", "अभी समय क्या है"),
         Act.DATE to listOf("तारीख बताओ", "आज की तारीख बताओ"),
@@ -84,6 +87,14 @@ class Router(private val s: JarvisService) {
             Act.OPEN_INSTA -> {
                 s.say(ack(a) ?: "ठीक है", true)
                 openInstagram()
+            }
+            Act.OPEN_PLAY -> {
+                s.say("ठीक है, प्ले स्टोर खोलता हूँ।", true)
+                if (!AppLauncher.open(ctx, "प्ले स्टोर")) s.say("प्ले स्टोर नहीं खुला", true)
+            }
+            Act.OPEN_FB -> {
+                s.say("ठीक है, फेसबुक खोलता हूँ।", true)
+                if (!AppLauncher.open(ctx, "फेसबुक")) s.say("फेसबुक नहीं मिला", true)
             }
             Act.TIME -> s.say("अभी समय है " + timeText(), true)
             Act.DATE -> s.say("आज " + dateText() + " है", true)
@@ -254,6 +265,16 @@ class Router(private val s: JarvisService) {
 
             has(cmd, "चुप", "रुको", "stop") -> runAct(Act.STOP)
 
+            has(cmd, "प्ले स्टोर", "प्लेस्टोर", "play store") -> runAct(Act.OPEN_PLAY)
+
+            has(cmd, "फेसबुक", "facebook") -> runAct(Act.OPEN_FB)
+
+            has(cmd, "अगली रील", "अगला रील", "next reel") -> scroll(true)
+
+            has(cmd, "पिछली रील", "previous reel") -> scroll(false)
+
+            has(cmd, "लाइक करो", "पसंद करो") -> likeIt()
+
             has(cmd, "इंस्टाग्राम", "इंस्टा", "instagram") -> runAct(Act.OPEN_INSTA)
 
             has(cmd, "गोला", "orb") -> {
@@ -282,6 +303,8 @@ class Router(private val s: JarvisService) {
                 s.say(spoken, true)
                 if (!MediaControl.openUrl(ctx, url)) s.say("यह खोल नहीं पाया", true)
             }
+
+            has(cmd, "खोलो", "खोल दो", "चालू करो", "open") -> openByName(cmd)
 
             has(cmd, "समय", "टाइम", "time") -> runAct(Act.TIME)
 
@@ -346,6 +369,27 @@ class Router(private val s: JarvisService) {
             return
         }
         s.say(if (acc.clickText(label)) "दबा दिया" else "$label नहीं मिला", true)
+    }
+
+    private fun openByName(cmd: String) {
+        val name = stripWords(
+            cmd,
+            listOf("खोलो", "खोल", "दो", "ऐप", "एप", "एप्प", "app", "open", "चालू", "करो", "जार्विस", "jarvis", "को")
+        )
+        if (name.isBlank()) {
+            s.say("कौन सा ऐप खोलूँ?", true)
+            return
+        }
+        if (AppLauncher.open(ctx, name)) s.say("खोल रहा हूँ", true) else s.say("$name नहीं मिला", true)
+    }
+
+    private fun likeIt() {
+        val acc = JarvisAccess.instance
+        if (acc == null) {
+            s.say("पहले एक्सेसिबिलिटी चालू कीजिए", true)
+            return
+        }
+        s.say(if (acc.clickText("Like")) "लाइक कर दिया" else "लाइक का बटन नहीं मिला", true)
     }
 
     private fun fallback(raw: String, cmd: String) {
