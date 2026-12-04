@@ -206,6 +206,7 @@ class JarvisService : Service() {
         }
         keepHandler.removeCallbacks(keepTick)
         keepHandler.postDelayed(keepTick, TICK_MS)
+        HeartbeatReceiver.schedule(this)
 
         voice = VoiceOut(this) { speaking -> onSpeaking(speaking) }
         router = Router(this)
@@ -225,6 +226,7 @@ class JarvisService : Service() {
         if (!alive && instance == null) return
         alive = false
         keepHandler.removeCallbacks(keepTick)
+        if (!AppSettings.alwaysOn) HeartbeatReceiver.cancel(this)
         try {
             audioThread?.join(1500)
         } catch (e: Exception) {
