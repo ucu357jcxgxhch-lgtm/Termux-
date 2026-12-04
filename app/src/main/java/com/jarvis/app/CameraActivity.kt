@@ -89,7 +89,8 @@ class CameraActivity : Activity(), SurfaceHolder.Callback {
         }
     }
 
-    private fun wantFront(): Boolean = mode == "enroll" || mode == "verify"
+    // फ़ोटो और चेहरे के लिए सामने का कैमरा; "कहाँ बैठा हूँ" के लिए पीछे का
+    private fun wantFront(): Boolean = mode != "scene"
 
     private fun buildUi() {
         val root = FrameLayout(this)
