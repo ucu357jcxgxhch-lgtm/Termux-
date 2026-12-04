@@ -2,6 +2,7 @@ package com.jarvis.app
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -36,6 +37,8 @@ class JarvisService : Service() {
         const val ACTION_STOP = "com.jarvis.app.STOP"
         private const val CHANNEL = "jarvis_listen"
         private const val NOTIF_ID = 7
+        private const val WAKE_MS = 60 * 60 * 1000L     // वेक-लॉक 1 घंटे का, वॉचडॉग हर 5 मिनट में फिर लेता है
+        private const val TICK_MS = 5 * 60 * 1000L
         private const val FRAME = 320            // 20 मिलीसेकंड
         private const val PREROLL = 15           // बोलने से पहले की 300 मिलीसेकंड
         private const val END_FRAMES = 22        // चुप्पी इतनी देर रहे तो बात खत्म (~0.45 सेकंड)
@@ -72,6 +75,8 @@ class JarvisService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         AppSettings.init(this)
+        // जाँच: सेवा कब और क्यों शुरू हुई (intent null = सिस्टम ने दोबारा शुरू की)
+        JarvisBus.log("जाँच: सेवा शुरू हुई, " + (if (intent == null) "सिस्टम ने दोबारा शुरू की" else "ऐप या बटन से") + ", " + timeText())
 
         if (intent?.action == ACTION_STOP) {
             AppSettings.alwaysOn = false
@@ -89,8 +94,43 @@ class JarvisService : Service() {
     }
 
     override fun onDestroy() {
+        JarvisBus.log("जाँच: सेवा बंद हुई, " + timeText())
         stopEverything()
         super.onDestroy()
+    }
+
+    // ऐप स्वाइप करके हटाने पर भी सेवा 2 सेकंड बाद दोबारा शुरू हो जाए
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        try {
+            val am = getSystemService(ALARM_SERVICE) as AlarmManager
+            val pi = PendingIntent.getService(
+                this, 2, Intent(this, JarvisService::class.java),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
+            am.set(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + 2000, pi)
+        } catch (e: Exception) {
+            JarvisBus.lastError = "दोबारा शुरू करने का शेड्यूल नहीं हुआ"
+        }
+        super.onTaskRemoved(rootIntent)
+    }
+
+    // ---- 24 घंटे चालू रखने के लिए वॉचडॉग ----
+    // हर 5 मिनट: वेक-लॉक दोबारा लो और सुनने वाला थ्रेड मर जाए तो दोबारा शुरू करो
+    private val keepHandler = Handler(Looper.getMainLooper())
+    private val keepTick = object : Runnable {
+        override fun run() {
+            if (!alive) return
+            try {
+                wake?.let { if (!it.isHeld) it.acquire(WAKE_MS) }
+            } catch (e: Exception) {
+            }
+            val t = audioThread
+            if (t == null || !t.isAlive) {
+                JarvisBus.log("जाँच: सुनने वाला थ्रेड रुका था, दोबारा शुरू किया")
+                audioThread = Thread({ audioMain() }, "jarvis-audio").also { it.start() }
+            }
+            keepHandler.postDelayed(this, TICK_MS)
+        }
     }
 
     private fun goForeground(): Boolean {
@@ -146,10 +186,12 @@ class JarvisService : Service() {
         val pm = getSystemService(POWER_SERVICE) as PowerManager
         wake = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "jarvis:listen").also {
             try {
-                it.acquire()
+                it.acquire(WAKE_MS)
             } catch (e: Exception) {
             }
         }
+        keepHandler.removeCallbacks(keepTick)
+        keepHandler.postDelayed(keepTick, TICK_MS)
 
         voice = VoiceOut(this) { speaking -> onSpeaking(speaking) }
         router = Router(this)
@@ -168,6 +210,7 @@ class JarvisService : Service() {
     private fun stopEverything() {
         if (!alive && instance == null) return
         alive = false
+        keepHandler.removeCallbacks(keepTick)
         try {
             audioThread?.join(1500)
         } catch (e: Exception) {
