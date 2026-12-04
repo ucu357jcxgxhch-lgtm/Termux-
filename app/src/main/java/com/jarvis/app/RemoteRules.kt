@@ -18,13 +18,27 @@ object RemoteRules {
     private var rules: List<Rule> = emptyList()
     private var stamp = -1L
 
-    private fun read(ctx: Context): Pair<String, Long> {
-        val f = File(File(ctx.filesDir, "web"), "rules.json")
+    // वेब फ़ाइल (docs से आई) या APK के अंदर की कॉपी
+    fun readFile(ctx: Context, name: String): Pair<String, Long> {
+        val f = File(File(ctx.filesDir, "web"), name)
         return try {
             if (f.exists()) Pair(f.readText(), f.lastModified())
-            else Pair(ctx.assets.open("rules.json").bufferedReader().use { it.readText() }, 0L)
+            else Pair(ctx.assets.open(name).bufferedReader().use { it.readText() }, 0L)
         } catch (e: Exception) {
             Pair("", 0L)
+        }
+    }
+
+    private fun read(ctx: Context): Pair<String, Long> = readFile(ctx, "rules.json")
+
+    // शायरी जैसी सूचियाँ: {"lines": ["...", "..."]} वाली फ़ाइल से
+    fun lines(ctx: Context, name: String, fallback: List<String>): List<String> {
+        return try {
+            val a = JSONObject(readFile(ctx, name).first).optJSONArray("lines")
+            val out = if (a == null) emptyList() else List(a.length()) { a.optString(it) }
+            out.filter { it.isNotBlank() && !it.contains("यहाँ लिखें") }.ifEmpty { fallback }
+        } catch (e: Exception) {
+            fallback
         }
     }
 
