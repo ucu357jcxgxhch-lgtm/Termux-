@@ -71,6 +71,20 @@ class JarvisService : Service() {
 
     // ---- सेवा का जीवन ----
 
+    override fun onCreate() {
+        super.onCreate()
+        AppSettings.init(this)
+        // जाँच: अगर ऐप कोई गड़बड़ी से बंद हो तो उसका नाम हिस्ट्री में लिख दो
+        val old = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            try {
+                AppSettings.crashNow("जाँच: क्रैश हुआ: " + e.javaClass.simpleName + " " + (e.message ?: "") + ", " + timeText())
+            } catch (x: Throwable) {
+            }
+            old?.uncaughtException(t, e)
+        }
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {

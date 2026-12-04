@@ -124,6 +124,14 @@ object AppSettings {
         putStr("history", list.joinToString("\n"))
     }
 
+    // क्रैश के समय तुरंत (commit) लिखो, वरना प्रक्रिया मरने पर apply() छूट जाता है
+    fun crashNow(line: String) {
+        val list = history().toMutableList()
+        list.add(line.replace("\n", " "))
+        while (list.size > 200) list.removeAt(0)
+        p().edit().putString("history", list.joinToString("\n")).commit()
+    }
+
     fun clearHistory() = putStr("history", "")
 
     // ---- मेमोरी ("याद रखो") ----
