@@ -212,6 +212,12 @@ class JarvisService : Service() {
         voice?.speak(text, quick)
     }
 
+    // स्क्रीन से लिखकर दिया गया कमांड
+    fun typed(text: String) {
+        JarvisBus.log("तुम: $text")
+        main.post { router?.handleText(text) }
+    }
+
     fun stopSpeaking() {
         voice?.stop()
     }

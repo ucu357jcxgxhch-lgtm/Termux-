@@ -2,40 +2,27 @@ package com.jarvis.app
 
 import android.Manifest
 import android.app.Activity
-import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.provider.Settings
-import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.widget.FrameLayout
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.TextView
 import android.widget.Toast
+import org.json.JSONObject
+import java.io.File
 
-// मुख्य स्क्रीन: ऊपर पन्ना, नीचे पट्टी (Home, Chat, लाल माइक, Settings, Updates)
+// पूरी स्क्रीन एक वेब पन्ना है (docs/ से), फ़ोन के काम WebBridge से होते हैं
 class MainActivity : Activity(), JarvisBus.Ui {
 
-    private lateinit var content: FrameLayout
-    private lateinit var homePage: FrameLayout
-    private lateinit var orb: OrbView
-    private lateinit var character: CharacterView
-    private lateinit var statusText: TextView
-    private lateinit var chatScroll: ScrollView
-    private lateinit var chatText: TextView
-    private lateinit var settingsPage: SettingsPage
-    private lateinit var updatesPage: UpdatesPage
-    private lateinit var inAppEdge: EdgeGlowView
-
-    private val tabIcons = ArrayList<TextView>()
-    private val tabLabels = ArrayList<TextView>()
-    private var tab = 0
+    private lateinit var web: WebView
+    private lateinit var root: FrameLayout
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -47,153 +34,71 @@ class MainActivity : Activity(), JarvisBus.Ui {
         window.decorView.systemUiVisibility =
             View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
 
-        build()
-        applyAvatar(AppSettings.avatar)
-        select(0)
-        askPermissions()
-    }
+        root = FrameLayout(this)
+        root.setBackgroundColor(0xFF07080C.toInt())
+        web = WebView(this)
+        web.setBackgroundColor(0xFF07080C.toInt())
 
-    // ---- स्क्रीन बनाना ----
+        val st = web.settings
+        st.javaScriptEnabled = true
+        st.domStorageEnabled = true
+        st.allowFileAccess = true
+        st.allowContentAccess = false
+        st.cacheMode = WebSettings.LOAD_NO_CACHE
+        st.mediaPlaybackRequiresUserGesture = false
+        st.textZoom = 100
 
-    private fun build() {
-        val root = FrameLayout(this)
-        root.setBackgroundColor(Ui.BG)
+        web.addJavascriptInterface(WebBridge(this), "Android")
+        web.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
+                val u = r.url.toString()
+                if (u.startsWith("file://")) return false
+                if (u.startsWith("https://")) {
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, r.url))
+                    } catch (e: Exception) {
+                    }
+                }
+                return true
+            }
+        }
 
-        val column = LinearLayout(this)
-        column.orientation = LinearLayout.VERTICAL
         root.setOnApplyWindowInsetsListener { _, ins ->
-            column.setPadding(0, ins.systemWindowInsetTop, 0, ins.systemWindowInsetBottom)
+            val top = ins.systemWindowInsetTop
+            val bottom = ins.systemWindowInsetBottom
+            val d = resources.displayMetrics.density
+            js("Jarvis.onInsets(" + (top / d) + "," + (bottom / d) + ")")
             ins
         }
 
-        content = FrameLayout(this)
-        column.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
-        column.addView(buildBar(), LinearLayout.LayoutParams(-1, Ui.dp(this, 86)))
-        root.addView(column, FrameLayout.LayoutParams(-1, -1))
-
-        // पन्ने
-        homePage = FrameLayout(this)
-        orb = OrbView(this)
-        character = CharacterView(this)
-        character.visibility = View.GONE
-        statusText = TextView(this).apply {
-            text = JarvisBus.curStatus
-            setTextColor(Ui.TEXT)
-            textSize = 20f
-            gravity = Gravity.CENTER
-            setPadding(Ui.dp(this@MainActivity, 16), Ui.dp(this@MainActivity, 24), Ui.dp(this@MainActivity, 16), 0)
-        }
-        homePage.addView(orb, FrameLayout.LayoutParams(-1, -1))
-        homePage.addView(character, FrameLayout.LayoutParams(-1, -1))
-        homePage.addView(statusText, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
-
-        chatText = TextView(this).apply {
-            setTextColor(Ui.MUTED)
-            textSize = 15f
-            setPadding(Ui.dp(this@MainActivity, 16), Ui.dp(this@MainActivity, 16), Ui.dp(this@MainActivity, 16), Ui.dp(this@MainActivity, 16))
-        }
-        chatScroll = ScrollView(this)
-        chatScroll.addView(chatText)
-
-        settingsPage = SettingsPage(this)
-        updatesPage = UpdatesPage(this)
-
-        // किनारे की रोशनी, सिर्फ़ तब जब दूसरे ऐप के ऊपर वाली रोशनी नहीं लग सकती
-        inAppEdge = EdgeGlowView(this)
-        root.addView(inAppEdge, FrameLayout.LayoutParams(-1, -1))
-
+        root.addView(web, FrameLayout.LayoutParams(-1, -1))
         setContentView(root)
-        reloadChat()
+
+        loadPage()
+        // पहले से रखी स्क्रीन दिखाओ, पीछे से नई ले आओ
+        Thread {
+            if (WebSync.sync(this)) runOnUiThread { loadPage() }
+        }.start()
+
+        if (AppSettings.onboarded) askBasePermissions()
     }
 
-    private fun buildBar(): View {
-        val bar = FrameLayout(this)
-
-        val strip = LinearLayout(this)
-        strip.orientation = LinearLayout.HORIZONTAL
-        strip.gravity = Gravity.BOTTOM
-        val r = Ui.dp(this, 26).toFloat()
-        val bg = Ui.round(0xFF14161B.toInt(), 0f)
-        bg.cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
-        strip.background = bg
-        bar.addView(strip, FrameLayout.LayoutParams(-1, Ui.dp(this, 64), Gravity.BOTTOM))
-
-        strip.addView(navItem("🏠", "होम", 0), LinearLayout.LayoutParams(0, -1, 1f))
-        strip.addView(navItem("💬", "चैट", 1), LinearLayout.LayoutParams(0, -1, 1f))
-        strip.addView(View(this), LinearLayout.LayoutParams(0, -1, 1f))
-        strip.addView(navItem("⚙️", "सेटिंग", 2), LinearLayout.LayoutParams(0, -1, 1f))
-        strip.addView(navItem("🔄", "अपडेट", 3), LinearLayout.LayoutParams(0, -1, 1f))
-
-        // बीच का बड़ा लाल माइक
-        val mic = TextView(this)
-        mic.text = "🎤"
-        mic.textSize = 28f
-        mic.gravity = Gravity.CENTER
-        mic.background = Ui.round(Ui.RED, Ui.dp(this, 33).toFloat())
-        mic.elevation = Ui.dp(this, 8).toFloat()
-        mic.setOnClickListener { onMicTap() }
-        bar.addView(mic, FrameLayout.LayoutParams(Ui.dp(this, 66), Ui.dp(this, 66), Gravity.TOP or Gravity.CENTER_HORIZONTAL))
-
-        return bar
+    fun loadPage() {
+        web.loadUrl(WebSync.pageUrl(this))
     }
 
-    private fun navItem(icon: String, label: String, index: Int): View {
-        val col = LinearLayout(this)
-        col.orientation = LinearLayout.VERTICAL
-        col.gravity = Gravity.CENTER
-
-        val i = TextView(this)
-        i.text = icon
-        i.textSize = 20f
-        i.gravity = Gravity.CENTER
-
-        val l = TextView(this)
-        l.text = label
-        l.textSize = 11f
-        l.gravity = Gravity.CENTER
-
-        col.addView(i)
-        col.addView(l)
-        col.setOnClickListener { select(index) }
-        tabIcons.add(i)
-        tabLabels.add(l)
-        return col
-    }
-
-    private fun select(index: Int) {
-        tab = index
-        content.removeAllViews()
-        val page: View = when (index) {
-            0 -> homePage
-            1 -> chatScroll
-            2 -> settingsPage.view
-            else -> updatesPage.view
-        }
-        content.addView(page, FrameLayout.LayoutParams(-1, -1))
-
-        for (k in tabLabels.indices) {
-            val on = k == index
-            tabLabels[k].setTextColor(if (on) Color.WHITE else Ui.MUTED)
-            tabIcons[k].alpha = if (on) 1f else 0.55f
-        }
-        if (index == 1) chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
-        if (index == 2) settingsPage.refresh()
-        if (index == 3) updatesPage.refresh()
-    }
-
-    private fun onMicTap() {
-        if (!JarvisBus.running) {
-            AppSettings.alwaysOn = true
-            startJarvis()
-            Toast.makeText(this, "सुनना चालू कर रहा हूँ", Toast.LENGTH_SHORT).show()
-        } else {
-            JarvisService.instance?.say("मैं सुन रहा हूँ", true)
+    fun js(code: String) {
+        runOnUiThread {
+            try {
+                web.evaluateJavascript("try{" + code + "}catch(e){}", null)
+            } catch (e: Exception) {
+            }
         }
     }
 
-    // ---- अनुमतियाँ और सेवा ----
+    // ---- सुनना ----
 
-    private fun askPermissions() {
+    private fun askBasePermissions() {
         val need = ArrayList<String>()
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             need.add(Manifest.permission.RECORD_AUDIO)
@@ -203,30 +108,25 @@ class MainActivity : Activity(), JarvisBus.Ui {
         ) {
             need.add(Manifest.permission.POST_NOTIFICATIONS)
         }
-        if (need.isEmpty()) {
-            startJarvis()
-        } else {
-            requestPermissions(need.toTypedArray(), 51)
-        }
+        if (need.isEmpty()) startJarvis(false) else requestPermissions(need.toTypedArray(), 51)
     }
 
-    override fun onRequestPermissionsResult(
-        requestCode: Int,
-        permissions: Array<out String>,
-        grantResults: IntArray
-    ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == 51 &&
-            checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+    override fun onRequestPermissionsResult(code: Int, perms: Array<out String>, res: IntArray) {
+        super.onRequestPermissionsResult(code, perms, res)
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED &&
+            AppSettings.onboarded
         ) {
-            startJarvis()
+            startJarvis(false)
         }
-        if (tab == 2) settingsPage.refresh()
+        js("Jarvis.onPerms()")
     }
 
-    fun startJarvis() {
-        if (!AppSettings.alwaysOn) return
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
+    fun startJarvis(force: Boolean) {
+        if (!force && !AppSettings.alwaysOn) return
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 51)
+            return
+        }
         try {
             startForegroundService(Intent(this, JarvisService::class.java))
         } catch (e: Exception) {
@@ -234,88 +134,74 @@ class MainActivity : Activity(), JarvisBus.Ui {
         }
     }
 
-    fun askOverlayPermission() {
+    fun onMicTap() {
+        if (!JarvisBus.running) {
+            AppSettings.alwaysOn = true
+            startJarvis(true)
+            Toast.makeText(this, "सुनना चालू कर रहा हूँ", Toast.LENGTH_SHORT).show()
+        } else {
+            JarvisService.instance?.say("मैं सुन रहा हूँ", true)
+        }
+    }
+
+    // ---- फ़ोटो चुनना ----
+
+    fun pickPhoto() {
         try {
-            startActivity(
-                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+            startActivityForResult(
+                Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE),
+                70
             )
         } catch (e: Exception) {
+            Toast.makeText(this, "गैलरी नहीं खुली", Toast.LENGTH_SHORT).show()
         }
     }
 
-    private fun askOverlayOnce() {
-        if (Settings.canDrawOverlays(this) || AppSettings.overlayAsked) return
-        AppSettings.overlayAsked = true
-        AlertDialog.Builder(this)
-            .setTitle("किनारे की रोशनी")
-            .setMessage(
-                "YouTube और Instagram के ऊपर भी रोशनी दिखाने, और आवाज़ से ऐप खोलने के लिए " +
-                    "\"दूसरे ऐप के ऊपर दिखाओ\" की अनुमति चाहिए।"
-            )
-            .setPositiveButton("अनुमति दो") { _, _ -> askOverlayPermission() }
-            .setNegativeButton("बाद में", null)
-            .show()
-    }
-
-    // ---- JarvisBus.Ui ----
-
-    override fun onLog(line: String) {
-        chatText.append(line + "\n\n")
-        if (tab == 1) chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) }
-    }
-
-    override fun onMode(mode: OrbView.Mode) {
-        orb.mode = mode
-        character.mode = mode
-        inAppEdge.setColorMode(mode)
-    }
-
-    override fun onAvatar(kind: String) {
-        applyAvatar(kind)
-    }
-
-    override fun onStatus(text: String) {
-        statusText.text = text
-    }
-
-    private fun applyAvatar(kind: String) {
-        if (kind != "orb" && character.load(kind)) {
-            orb.visibility = View.GONE
-            character.visibility = View.VISIBLE
-        } else {
-            orb.visibility = View.VISIBLE
-            character.visibility = View.GONE
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 70 && resultCode == RESULT_OK && data?.data != null) {
+            val bmp = PhotoUtil.decode(this, data.data!!)
+            if (bmp != null) {
+                File(filesDir, "avatar.jpg").writeBytes(PhotoUtil.toJpeg(PhotoUtil.shrink(bmp, 900)))
+                js("Jarvis.onPhoto()")
+            }
         }
     }
 
-    fun reloadChat() {
-        val lines = AppSettings.history()
-        chatText.text = if (lines.isEmpty()) "" else lines.joinToString("\n\n") + "\n\n"
-    }
+    // ---- JarvisBus.Ui (सेवा से स्क्रीन को ख़बर) ----
+
+    override fun onLog(line: String) = js("Jarvis.onLog(" + JSONObject.quote(line) + ")")
+
+    override fun onMode(mode: OrbView.Mode) = js("Jarvis.onMode('" + mode.name + "')")
+
+    override fun onAvatar(kind: String) = js("Jarvis.onAvatar(" + JSONObject.quote(kind) + ")")
+
+    override fun onStatus(text: String) = js("Jarvis.onStatus(" + JSONObject.quote(text) + ")")
 
     // ---- जीवन चक्र ----
 
     override fun onStart() {
         super.onStart()
         JarvisBus.ui = this
-        statusText.text = JarvisBus.curStatus
-        onMode(JarvisBus.curMode)
-        reloadChat()
     }
 
     override fun onResume() {
         super.onResume()
-        // अनुमति मिल गई हो तो रोशनी को दूसरे ऐप के ऊपर भी लगाओ
         JarvisService.instance?.refreshOverlay()
-        val overlayLive = Settings.canDrawOverlays(this) && AppSettings.edgeLight && JarvisBus.running
-        inAppEdge.visibility = if (overlayLive) View.GONE else View.VISIBLE
-        if (tab == 2) settingsPage.refresh()
-        if (tab == 3) updatesPage.refresh()
-        askOverlayOnce()
+        val live = android.provider.Settings.canDrawOverlays(this) && AppSettings.edgeLight && JarvisBus.running
+        js("Jarvis.onOverlay(" + live + ");Jarvis.onPerms()")
     }
 
     override fun onStop() {
         JarvisBus.ui = null
         super.onStop()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        web.evaluateJavascript("(window.Jarvis&&Jarvis.back&&Jarvis.back())?'1':'0'") { r ->
+            if (r != "\"1\"") finish()
+        }
     }
 }

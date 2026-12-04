@@ -178,6 +178,30 @@ class Router(private val s: JarvisService) {
 
     // ---- खुली बात (Groq / ऑफ़लाइन से आया लिखा हुआ) ----
 
+    // वेब से आए नियम (rules.json)
+    private fun runRule(r: RemoteRules.Rule) {
+        if (r.say.isNotBlank()) s.say(r.say, true)
+        when (r.act) {
+            "open_app" -> if (!AppLauncher.open(ctx, r.arg)) s.say("वह ऐप नहीं मिला", true)
+            "open_url" -> MediaControl.openUrl(ctx, r.arg)
+            "youtube" -> openYoutube(youtubeTarget(r.arg).second)
+            "google" -> MediaControl.openUrl(ctx, googleTarget(r.arg).second)
+            "call" -> s.say(ContactCaller.call(ctx, r.arg), true)
+        }
+    }
+
+    private fun callByVoice(cmd: String) {
+        val name = stripWords(
+            cmd,
+            listOf("फोन", "फ़ोन", "लगाओ", "लगा", "कॉल", "call", "करो", "कर", "दो", "को", "जी", "पर", "मुझे", "मेरे", "से", "बात")
+        )
+        if (name.isBlank()) {
+            s.say("किसको फोन लगाऊँ?", true)
+            return
+        }
+        s.say(ContactCaller.call(ctx, name), true)
+    }
+
     fun handleText(raw: String) {
         val cmd = norm(raw)
         if (cmd.isBlank()) return
@@ -189,8 +213,14 @@ class Router(private val s: JarvisService) {
             return
         }
 
+        val rule = RemoteRules.match(ctx, cmd)
+
         when {
+            rule != null -> runRule(rule)
+
             has(cmd, "सुनना बंद", "बातचीत बंद", "stop listening") -> runAct(Act.LISTEN_OFF)
+
+            has(cmd, "फोन लगाओ", "फोन करो", "कॉल करो", "कॉल लगाओ", "call") -> callByVoice(cmd)
 
             has(cmd, "आवाज") && has(cmd, "सीख") -> runAct(Act.LEARN_VOICE)
 
@@ -265,7 +295,7 @@ class Router(private val s: JarvisService) {
 
             has(cmd, "चुप", "रुको", "stop") -> runAct(Act.STOP)
 
-            has(cmd, "प्ले स्टोर", "प्लेस्टोर", "play store") -> runAct(Act.OPEN_PLAY)
+            has(cmd, "प्ले स्टोर", "प्लेस्टोर", "play store", "playstore", "पिल्लई स्टोर", "प्ले स्टोर", "स्टोर", "store", "प्ले इस्टोर", "प्लै स्टोर", "प्ले स्टोन") -> runAct(Act.OPEN_PLAY)
 
             has(cmd, "फेसबुक", "facebook") -> runAct(Act.OPEN_FB)
 

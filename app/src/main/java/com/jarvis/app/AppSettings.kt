@@ -55,6 +55,10 @@ object AppSettings {
         get() = bool("scene_consent", false)
         set(v) = putBool("scene_consent", v)
 
+    var onboarded: Boolean
+        get() = bool("onboarded", false)
+        set(v) = putBool("onboarded", v)
+
     var overlayAsked: Boolean
         get() = bool("overlay_asked", false)
         set(v) = putBool("overlay_asked", v)
