@@ -1,4 +1,12 @@
 {
-  "v": 1,
-  "files": ["index.html", "style.css", "app.js", "rules.json"]
+  "v": 2,
+  "files": [
+    "index.html",
+    "style.css",
+    "app.js",
+    "rules.json",
+    "version.json",
+    "shayari.json",
+    "girl_full.png"
+  ]
 }
