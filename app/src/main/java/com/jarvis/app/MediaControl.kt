@@ -26,11 +26,19 @@ object MediaControl {
     // ऐप खुल गया तो true
     fun openApp(ctx: Context, pkg: String): Boolean {
         return try {
-            val i = ctx.packageManager.getLaunchIntentForPackage(pkg) ?: return false
+            val i = ctx.packageManager.getLaunchIntentForPackage(pkg)
+            if (i == null) {
+                JarvisBus.log("जाँच: $pkg का लॉन्च नहीं मिला")
+                return false
+            }
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             ctx.startActivity(i)
+            // जाँच के लिए: चैट में दिखेगा कि खोलने की कोशिश हुई, और किस समय
+            JarvisBus.log("जाँच: $pkg खोलने की कोशिश की, " + timeText())
+            JarvisBus.lastError = "आख़िरी खोलना: $pkg"
             true
         } catch (e: Exception) {
+            JarvisBus.log("जाँच: $pkg नहीं खुला: " + (e.message ?: ""))
             false
         }
     }
