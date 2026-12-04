@@ -47,7 +47,7 @@ window.Jarvis = {
   onLog(line) { logs.push(line); if (tab === 'chat') drawChat(); if (tab === 'history') drawHistory(); },
   onMode(m) { mode = m; paintMode(); },
   onStatus(t) { statusText = t; const e = $('#status'); if (e) e.textContent = t; },
-  onAvatar() { if (tab === 'home') render(); },
+  onAvatar() { if (tab === 'home' || tab === 'settings') render(); },
   onPerms() { if (tab === 'settings' || tab === 'home') render(); },
   onPhoto() { toast('फ़ोटो लग गई'); render(); },
   onOverlay(v) { overlayLive = v; paintMode(); },
@@ -60,6 +60,7 @@ window.Jarvis = {
 let apkInfo = null;
 
 function paintMode() {
+  orbMode = mode;
   const e = $('#edge'); e.className = mode + (overlayLive || !st().settings.edgeLight ? ' off' : '');
   const o = $('.orb'); if (o) o.className = 'orb ' + mode;
 }
@@ -91,11 +92,52 @@ function askBox(id) {
   inp.addEventListener('keydown', e => { if (e.key === 'Enter') go1(); });
   return h('div', {class: 'ask'}, h('span', {}, '✨'), inp, h('button', {onclick: go1}, '➤'));
 }
+// घूमता गोला: बोलते समय लाल और बिखरता, सुनते समय हरा, ख़ाली समय नीला
+let orbMode = 'IDLE';
+function orbCanvas() {
+  const c = h('canvas', {class: 'orbc', width: 520, height: 520});
+  const g = c.getContext('2d');
+  const N = 520, pts = [];
+  for (let i = 0; i < N; i++) {
+    const y = 1 - (i / (N - 1)) * 2, r = Math.sqrt(1 - y * y), t = Math.PI * (3 - Math.sqrt(5)) * i;
+    pts.push({x: Math.cos(t) * r, y, z: Math.sin(t) * r, s: Math.random() - 0.5, p: Math.random() * 6.28});
+  }
+  const col = {IDLE: [42, 212, 197], LISTENING: [57, 255, 20], SPEAKING: [255, 59, 48]};
+  let rot = 0, spread = 0, wait = 0;
+  function frame() {
+    if (!c.isConnected) { if (++wait > 300) return; requestAnimationFrame(frame); return; }
+    wait = 0;
+    const want = orbMode === 'SPEAKING' ? 1 : orbMode === 'LISTENING' ? 0.5 : 0;
+    spread += (want - spread) * 0.04;
+    rot += 0.008;
+    g.clearRect(0, 0, 520, 520);
+    const R = 190, cx = 260, cy = 260, cs = Math.cos(rot), sn = Math.sin(rot);
+    const tilt = 0.35, ct = Math.cos(tilt), st = Math.sin(tilt);
+    const [r0, g0, b0] = col[orbMode] || col.IDLE;
+    const now = performance.now() / 1000;
+    const arr = pts.map(q => {
+      const k = 1 + spread * (q.s * 1.6 + 0.25 * Math.sin(now * 3 + q.p));
+      const x = q.x * k * cs + q.z * k * sn, z = -q.x * k * sn + q.z * k * cs, y = q.y * k;
+      const y2 = y * ct - z * st, z2 = y * st + z * ct;
+      return {x: cx + x * R, y: cy + y2 * R, d: (z2 + 1.5) / 2.5};
+    });
+    arr.sort((a, b) => a.d - b.d);
+    for (const p of arr) {
+      g.fillStyle = `rgba(${r0},${g0},${b0},${0.25 + 0.75 * p.d})`;
+      g.beginPath(); g.arc(p.x, p.y, 1.2 + 2.2 * p.d, 0, 6.283); g.fill();
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+  return c;
+}
+
 function pageHome() {
   const s = st(), photo = A.getPhoto();
   const hero = h('div', {class: 'hero'});
-  if (photo && s.settings.avatar !== 'orb') hero.append(h('img', {src: photo}));
-  else hero.append(h('div', {class: 'orb ' + mode}));
+  if (s.settings.avatar === 'girl') hero.append(h('img', {src: 'girl_full.png'}), orbCanvas());
+  else if (photo && s.settings.avatar === 'photo') hero.append(h('img', {src: photo}));
+  else hero.append(orbCanvas());
   const quick = [['▶️', 'यूट्यूब', 'यूट्यूब खोलो'], ['📸', 'इंस्टाग्राम', 'इंस्टाग्राम खोलो'], ['🛍️', 'प्ले स्टोर', 'प्ले स्टोर खोलो'],
     ['📷', 'फोटो', 'फोटो खींचो'], ['🕒', 'समय', 'समय बताओ'], ['👤', 'पहचानो', 'मुझे पहचानो']];
   const el = h('div', {}, h('h1', {}, 'Jarvis'), hero,
@@ -233,7 +275,8 @@ function pageSub(name) {
       h('button', {class: 'btn warn', onclick: () => { A.clearHistory(); toast('चैट साफ़'); }}, 'चैट साफ़ करो'));
   } else if (name === 'look') {
     const ph = !!A.getPhoto();
-    add(h('div', {class: 'card'}, row('🔵', 'गोला', 'चमकता गोला दिखाओ', c.avatar === 'orb' ? pill('चुना ✓', true) : h('span', {class: 'pill'}, 'चुनो'), () => { A.setStr('avatar', 'orb'); render(); }),
+    add(h('div', {class: 'card'}, row('👧', 'लड़की वाली फ़ोटो', 'होम पर यही दिखेगी', c.avatar === 'girl' ? pill('चुना ✓', true) : h('span', {class: 'pill'}, 'चुनो'), () => { A.setStr('avatar', 'girl'); render(); }),
+      row('🔵', 'गोला', 'घूमता गोला दिखाओ', c.avatar === 'orb' ? pill('चुना ✓', true) : h('span', {class: 'pill'}, 'चुनो'), () => { A.setStr('avatar', 'orb'); render(); }),
       row('🖼️', 'मेरी फ़ोटो', ph ? 'फ़ोटो लगी है' : 'पहले फ़ोटो चुनो', c.avatar !== 'orb' && ph ? pill('चुना ✓', true) : h('span', {class: 'pill'}, 'चुनो'), () => { if (ph) { A.setStr('avatar', 'photo'); render(); } else A.pickPhoto(); })),
       h('button', {class: 'btn main', onclick: () => { A.pickPhoto(); A.setStr('avatar', 'photo'); }}, '📷 गैलरी से फ़ोटो चुनो'),
       ph ? h('button', {class: 'btn warn', onclick: () => { A.clearPhoto(); A.setStr('avatar', 'orb'); render(); }}, 'फ़ोटो हटाओ') : null,
