@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Jarvis</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="edge"></div>
+<div id="app">
+  <div id="view"></div>
+  <nav id="bar">
+    <button data-tab="home"><i>🏠</i><span>होम</span></button>
+    <button data-tab="chat"><i>💬</i><span>चैट</span></button>
+    <button id="mic" aria-label="माइक">🎤</button>
+    <button data-tab="history"><i>🕘</i><span>हिस्ट्री</span></button>
+    <button data-tab="settings"><i>⚙️</i><span>सेटिंग</span></button>
+  </nav>
+</div>
+<div id="modal" hidden></div>
+<div id="toast" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>
