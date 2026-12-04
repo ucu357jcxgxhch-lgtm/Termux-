@@ -99,7 +99,7 @@ class Router(private val s: JarvisService) {
             Act.TIME -> s.say("अभी समय है " + timeText(), true)
             Act.DATE -> s.say("आज " + dateText() + " है", true)
             Act.STOP -> s.stopSpeaking()
-            Act.SHAYARI -> s.say(shayariList.random(), false)
+            Act.SHAYARI -> s.say(RemoteRules.lines(ctx, "shayari.json", shayariList).random(), false)
             Act.LISTEN_OFF -> {
                 s.say("ठीक है, अब नहीं सुनूँगा", true)
                 s.stopListeningSoon()
@@ -187,6 +187,7 @@ class Router(private val s: JarvisService) {
             "youtube" -> openYoutube(youtubeTarget(r.arg).second)
             "google" -> MediaControl.openUrl(ctx, googleTarget(r.arg).second)
             "call" -> s.say(ContactCaller.call(ctx, r.arg), true)
+            "avatar" -> JarvisBus.setAvatar(r.arg)
         }
     }
 
