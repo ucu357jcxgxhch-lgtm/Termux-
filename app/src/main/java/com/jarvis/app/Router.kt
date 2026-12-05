@@ -163,6 +163,7 @@ class Router(private val s: JarvisService) {
             i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
             ctx.startActivity(i)
             s.unloadSoon()
+            MediaControl.verifyLaunch(ctx, MediaControl.YOUTUBE, i)
             return
         } catch (e: Exception) {
         }

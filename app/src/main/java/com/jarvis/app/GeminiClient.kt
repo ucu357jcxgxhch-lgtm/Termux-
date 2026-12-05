@@ -20,6 +20,9 @@ object GeminiClient {
     // जो तरीका आख़िरी बार चला, अगली बार वही पहले
     @Volatile private var ttsMode = 1
 
+    // जिन मॉडल नामों पर Google ने 404 दिया (बंद हो चुके)
+    private val deadModels: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
     // ---- आवाज़ ----
 
     fun tts(key: String, text: String): TtsResult {
@@ -149,10 +152,11 @@ object GeminiClient {
     fun describe(key: String, jpeg: ByteArray, question: String): TextResult {
         if (key.isBlank()) return TextResult(null, "Gemini की चाबी खाली है")
 
-        val models = listOf("gemini-flash-latest", "gemini-2.5-flash")
+        val models = listOf("gemini-3.5-flash-lite", "gemini-flash-latest")
         val errors = ArrayList<String>()
 
         for (model in models) {
+            if (model in deadModels) continue
             try {
                 val body = JSONObject().put(
                     "contents", JSONArray().put(
@@ -172,6 +176,7 @@ object GeminiClient {
 
                 val (code, resp) = post(BASE + "models/$model:generateContent", key, body.toString(), 20000)
                 if (code !in 200..299) {
+                    if (code == 404) deadModels.add(model)   // यह नाम अब नहीं चलता, दोबारा न आज़माओ
                     errors.add("$model HTTP $code: " + shortError(resp))
                     continue
                 }
@@ -203,10 +208,11 @@ object GeminiClient {
         val prompt = "इस ऑडियो में जो बोला गया है उसे हूबहू देवनागरी हिंदी में लिखो " +
             "(अंग्रेज़ी शब्द जैसे बोले गए वैसे ही)। सिर्फ़ बोली हुई बात लिखो, कोई और शब्द, समझाइश या चिह्न नहीं। " +
             "अगर कोई साफ़ बोली नहीं है तो सिर्फ़ यही लिखो: [खाली]"
-        val models = listOf("gemini-flash-latest", "gemini-2.5-flash")
+        val models = listOf("gemini-3.5-flash-lite", "gemini-flash-latest")
         val errors = ArrayList<String>()
 
         for (model in models) {
+            if (model in deadModels) continue
             try {
                 val body = JSONObject().put(
                     "contents", JSONArray().put(
@@ -224,8 +230,9 @@ object GeminiClient {
                     )
                 )
 
-                val (code, resp) = post(BASE + "models/$model:generateContent", key, body.toString(), 12000)
+                val (code, resp) = post(BASE + "models/$model:generateContent", key, body.toString(), 9000)
                 if (code !in 200..299) {
+                    if (code == 404) deadModels.add(model)   // यह नाम अब नहीं चलता, दोबारा न आज़माओ
                     errors.add("$model HTTP $code: " + shortError(resp))
                     continue
                 }
