@@ -195,6 +195,59 @@ object GeminiClient {
         return TextResult(null, errors.joinToString(" | "))
     }
 
+    // ---- बोली को लिखना (Groq की जगह/मदद के लिए) ----
+
+    fun transcribe(key: String, wav: ByteArray): TextResult {
+        if (key.isBlank()) return TextResult(null, "Gemini की चाबी खाली है")
+
+        val prompt = "इस ऑडियो में जो बोला गया है उसे हूबहू देवनागरी हिंदी में लिखो " +
+            "(अंग्रेज़ी शब्द जैसे बोले गए वैसे ही)। सिर्फ़ बोली हुई बात लिखो, कोई और शब्द, समझाइश या चिह्न नहीं। " +
+            "अगर कोई साफ़ बोली नहीं है तो सिर्फ़ यही लिखो: [खाली]"
+        val models = listOf("gemini-flash-latest", "gemini-2.5-flash")
+        val errors = ArrayList<String>()
+
+        for (model in models) {
+            try {
+                val body = JSONObject().put(
+                    "contents", JSONArray().put(
+                        JSONObject().put(
+                            "parts", JSONArray()
+                                .put(JSONObject().put("text", prompt))
+                                .put(
+                                    JSONObject().put(
+                                        "inline_data", JSONObject()
+                                            .put("mime_type", "audio/wav")
+                                            .put("data", Base64.encodeToString(wav, Base64.NO_WRAP))
+                                    )
+                                )
+                        )
+                    )
+                )
+
+                val (code, resp) = post(BASE + "models/$model:generateContent", key, body.toString(), 12000)
+                if (code !in 200..299) {
+                    errors.add("$model HTTP $code: " + shortError(resp))
+                    continue
+                }
+
+                val parts = JSONObject(resp)
+                    .optJSONArray("candidates")?.optJSONObject(0)
+                    ?.optJSONObject("content")?.optJSONArray("parts")
+                val sb = StringBuilder()
+                if (parts != null) {
+                    for (i in 0 until parts.length()) {
+                        sb.append(parts.optJSONObject(i)?.optString("text", "") ?: "")
+                    }
+                }
+                // खाली जवाब का मतलब: कोई साफ़ बोली नहीं मिली (गड़बड़ी नहीं)
+                return TextResult(sb.toString().trim(), null)
+            } catch (e: Exception) {
+                errors.add("$model: " + (e.message ?: e.javaClass.simpleName))
+            }
+        }
+        return TextResult(null, errors.joinToString(" | "))
+    }
+
     // ---- अंदर के काम ----
 
     private fun post(url: String, key: String, body: String, timeoutMs: Int): Pair<Int, String> {

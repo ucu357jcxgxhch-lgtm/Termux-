@@ -63,6 +63,7 @@ class JarvisService : Service() {
     @Volatile private var loaded = false       // भारी मॉडल अभी मेमोरी में है
     @Volatile private var unloadNow = false    // दूसरा ऐप खुला: मॉडल तुरंत हटाओ
     private var lastUse = 0L
+    @Volatile private var groqBadKey = ""     // जिस चाबी पर Groq ने 401 दिया, उसे दोबारा न भेजो
     @Volatile private var light = false       // हल्का मोड: भारी मॉडल नहीं खुले, आवाज़ Groq से लिखी जाती है
     private val pauseLock = Any()
     @Volatile private var ignoreUntil = 0L
@@ -522,9 +523,11 @@ class JarvisService : Service() {
         // हल्का मोड (सिर्फ़ तब जब आपने "हल्का मोड चालू" कहा हो, Groq की चाबी हो और आवाज़-ताला बंद हो):
         // ~300 MB वाला Vosk मॉडल खोलते ही नहीं, ताकि फ़ोन मेमोरी कम पड़ने पर Jarvis को न मारे
         val wasLight = light
-        light = AppSettings.lightMode && AppSettings.groqKey.isNotBlank() && !AppSettings.voiceLockActive()
+        light = AppSettings.lightMode &&
+            (AppSettings.groqKey.isNotBlank() || AppSettings.geminiKey.isNotBlank()) &&
+            !AppSettings.voiceLockActive()
         if (light) {
-            if (!wasLight) JarvisBus.log("जाँच: हल्का मोड चालू, भारी मॉडल नहीं खोला, बोली Groq से लिखी जाएगी")
+            if (!wasLight) JarvisBus.log("जाँच: हल्का मोड चालू, भारी मॉडल नहीं खोला, बोली इंटरनेट (Groq/Gemini) से लिखी जाएगी")
             return
         }
         try {
@@ -822,7 +825,7 @@ class JarvisService : Service() {
         // 4. बाकी सब: Groq Whisper, न चले तो ऑफ़लाइन लिखा हुआ
         var text: String? = null
         val key = AppSettings.groqKey
-        if (key.isNotBlank()) {
+        if (key.isNotBlank() && key != groqBadKey) {
             JarvisBus.log("जाँच: बोली पकड़ी, Groq को भेज रहा हूँ")
             val r = GroqClient.transcribe(key, AudioUtil.wav(samples, samples.size))
             val got = r.text
@@ -833,9 +836,29 @@ class JarvisService : Service() {
             } else {
                 JarvisBus.lastError = r.error ?: ""
                 JarvisBus.log("जाँच: Groq की गड़बड़: " + (r.error ?: "अज्ञात"))
+                if ((r.error ?: "").contains("401")) groqBadKey = key
             }
-        } else if (light) {
-            JarvisBus.log("जाँच: Groq की चाबी खाली है, सेटिंग में डालकर सेव दबाइए")
+        }
+
+        // Groq न चले या चाबी न हो तो Gemini से बोली लिखवाओ
+        val gKey = AppSettings.geminiKey
+        if (text.isNullOrBlank() && gKey.isNotBlank()) {
+            JarvisBus.log("जाँच: बोली पकड़ी, Gemini को भेज रहा हूँ")
+            val g = GeminiClient.transcribe(gKey, AudioUtil.wav(samples, samples.size))
+            val got = g.text
+            if (got != null) {
+                if (got.isNotBlank() && !got.contains("[खाली]")) {
+                    text = got
+                    JarvisBus.lastError = ""
+                } else {
+                    JarvisBus.log("जाँच: Gemini को साफ़ बोली नहीं मिली")
+                }
+            } else {
+                JarvisBus.lastError = g.error ?: ""
+                JarvisBus.log("जाँच: Gemini की गड़बड़: " + (g.error ?: "अज्ञात"))
+            }
+        } else if (light && key.isBlank() && gKey.isBlank()) {
+            JarvisBus.log("जाँच: Groq/Gemini की चाबी खाली है, सेटिंग में डालकर सेव दबाइए")
         }
         if (text.isNullOrBlank()) {
             val offline = textOf(fJson)
@@ -844,7 +867,7 @@ class JarvisService : Service() {
 
         val finalText: String = text ?: ""
         if (finalText.isBlank()) {
-            if (key.isBlank() && !JarvisBus.voskReady) nag()
+            if (key.isBlank() && gKey.isBlank() && !JarvisBus.voskReady) nag()
             return
         }
 
