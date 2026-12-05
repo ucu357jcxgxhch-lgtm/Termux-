@@ -40,6 +40,8 @@ class JarvisService : Service() {
         private const val NOTIF_ID = 7
         private const val WAKE_MS = 60 * 60 * 1000L     // वेक-लॉक 1 घंटे का, वॉचडॉग हर 5 मिनट में फिर लेता है
         private const val TICK_MS = 5 * 60 * 1000L
+        private const val IDLE_UNLOAD_MS = 20_000L   // इतनी देर बात न हो तो भारी मॉडल मेमोरी से हटाओ
+        private const val COLD_MIN_FRAMES = 12        // मॉडल बंद हो तो इससे छोटी आवाज़ (खाँसी, खटका) पर मॉडल न खोलो
         private const val FRAME = 320            // 20 मिलीसेकंड
         private const val PREROLL = 15           // बोलने से पहले की 300 मिलीसेकंड
         private const val END_FRAMES = 22        // चुप्पी इतनी देर रहे तो बात खत्म (~0.45 सेकंड)
@@ -58,6 +60,9 @@ class JarvisService : Service() {
 
     @Volatile private var alive = false
     @Volatile private var paused = false      // दूसरा ऐप खुला है, सुनना रुका है
+    @Volatile private var loaded = false       // भारी मॉडल अभी मेमोरी में है
+    @Volatile private var unloadNow = false    // दूसरा ऐप खुला: मॉडल तुरंत हटाओ
+    private var lastUse = 0L
     @Volatile private var light = false       // हल्का मोड: भारी मॉडल नहीं खुले, आवाज़ Groq से लिखी जाती है
     private val pauseLock = Any()
     @Volatile private var ignoreUntil = 0L
@@ -283,8 +288,7 @@ class JarvisService : Service() {
                 recFree = null
                 spkModel = null
                 model = null
-                JarvisBus.voskReady = false
-                JarvisBus.spkReady = false
+                loaded = false
             }
         }
     }
@@ -469,7 +473,7 @@ class JarvisService : Service() {
     // ---- सुनने का मुख्य चक्र ----
 
     private fun audioMain(announce: String? = "Jarvis online") {
-        loadModels()
+        // भारी मॉडल यहाँ नहीं खोलते: माइक चालू रहता है, मॉडल तभी खुलता है जब आप बोलें
         if (!paused) {
             JarvisBus.setStatus("मैं सुन रहा हूँ")
             if (announce != null) say(announce, true)
@@ -484,12 +488,43 @@ class JarvisService : Service() {
         if (paused) closeModels(true)
     }
 
+    // दूसरा ऐप खुलते ही बुलाओ: सुनने वाला धागा मॉडल हटा देगा (माइक चालू रहता है)
+    fun unloadSoon() {
+        if (loaded) unloadNow = true
+    }
+
+    private fun ensureModels() {
+        if (loaded) return
+        JarvisBus.setStatus("मॉडल खुल रहे हैं...")
+        loadModels()
+        loaded = model != null
+        JarvisBus.setStatus("मैं सुन रहा हूँ")
+    }
+
+    // पूरी रिकॉर्डिंग एक साथ पहचानो (मॉडल अभी-अभी खुला हो तब): (तय कमांड वाला, खुला वाला)
+    private fun decodeBatch(samples: ShortArray): Pair<String, String> {
+        try { recGrammar?.reset() } catch (e: Throwable) {}
+        try { recFree?.reset() } catch (e: Throwable) {}
+        var i = 0
+        while (i < samples.size) {
+            val n = minOf(4000, samples.size - i)
+            val chunk = samples.copyOfRange(i, i + n)
+            try { recGrammar?.acceptWaveForm(chunk, n) } catch (e: Throwable) {}
+            try { recFree?.acceptWaveForm(chunk, n) } catch (e: Throwable) {}
+            i += n
+        }
+        val g = try { recGrammar?.finalResult ?: "" } catch (e: Throwable) { "" }
+        val f = try { recFree?.finalResult ?: "" } catch (e: Throwable) { "" }
+        return Pair(g, f)
+    }
+
     private fun loadModels() {
         // हल्का मोड (सिर्फ़ तब जब आपने "हल्का मोड चालू" कहा हो, Groq की चाबी हो और आवाज़-ताला बंद हो):
         // ~300 MB वाला Vosk मॉडल खोलते ही नहीं, ताकि फ़ोन मेमोरी कम पड़ने पर Jarvis को न मारे
+        val wasLight = light
         light = AppSettings.lightMode && AppSettings.groqKey.isNotBlank() && !AppSettings.voiceLockActive()
         if (light) {
-            JarvisBus.log("जाँच: हल्का मोड चालू, भारी मॉडल नहीं खोला, बोली Groq से लिखी जाएगी")
+            if (!wasLight) JarvisBus.log("जाँच: हल्का मोड चालू, भारी मॉडल नहीं खोला, बोली Groq से लिखी जाएगी")
             return
         }
         try {
@@ -586,6 +621,13 @@ class JarvisService : Service() {
 
             val now = SystemClock.elapsedRealtime()
 
+            // भारी मॉडल सिर्फ़ ज़रूरत भर मेमोरी में रहे: कुछ देर बात न हो या दूसरा ऐप खुले तो खाली करो
+            if (loaded && !inSpeech && (unloadNow || now - lastUse > IDLE_UNLOAD_MS)) {
+                unloadNow = false
+                closeModels()
+                JarvisBus.log("जाँच: भारी मॉडल बंद किया, मेमोरी खाली, " + timeText())
+            }
+
             // आवाज़ सीखना बहुत देर चले तो रद्द
             if (enrolling && now > enrollDeadline) {
                 enrolling = false
@@ -673,11 +715,26 @@ class JarvisService : Service() {
 
             val tooLong = uLen >= utter.size - FRAME
             if (silenceRun >= END_FRAMES || tooLong) {
-                val gJson = try { recGrammar?.finalResult ?: "" } catch (e: Throwable) { "" }
-                val fJson = try { recFree?.finalResult ?: "" } catch (e: Throwable) { "" }
                 val samples = utter.copyOf(uLen)
                 val wasHandled = handled
                 val frames = speechFrames
+                var gJson = ""
+                var fJson = ""
+                var skip = false
+                if (loaded) {
+                    // मॉडल खुला था: बोलते समय ही फ़ीड हो चुका है
+                    gJson = try { recGrammar?.finalResult ?: "" } catch (e: Throwable) { "" }
+                    fJson = try { recFree?.finalResult ?: "" } catch (e: Throwable) { "" }
+                } else if (frames >= COLD_MIN_FRAMES) {
+                    // मॉडल बंद था: अभी खोलो और पूरी रिकॉर्डिंग एक साथ पहचानो (कुछ सेकंड लगते हैं)
+                    ensureModels()
+                    val r = decodeBatch(samples)
+                    gJson = r.first
+                    fJson = r.second
+                } else {
+                    skip = true
+                }
+                lastUse = SystemClock.elapsedRealtime()
 
                 inSpeech = false
                 voicedRun = 0
@@ -687,7 +744,7 @@ class JarvisService : Service() {
                 preCount = 0
                 JarvisBus.setMode(OrbView.Mode.IDLE)
 
-                if (!wasHandled && frames >= MIN_FRAMES) {
+                if (!skip && !wasHandled && frames >= MIN_FRAMES) {
                     try {
                         worker.execute {
                             try {
@@ -736,7 +793,7 @@ class JarvisService : Service() {
         }
 
         // 2. क्या यह मालिक की आवाज़ है?
-        if (AppSettings.voiceLockActive() && spkModel != null) {
+        if (AppSettings.voiceLockActive()) {
             val owner = AppSettings.ownerVoice
             if (owner != null) {
                 if (spk == null) {

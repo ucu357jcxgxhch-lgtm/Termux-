@@ -33,6 +33,8 @@ object MediaControl {
             }
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             ctx.startActivity(i)
+            // भारी ऐप खुला है: Jarvis अपना भारी मॉडल हटाए (माइक चालू रहता है), वरना फ़ोन उसे मार देता है
+            JarvisService.instance?.unloadSoon()
             // जाँच के लिए: चैट में दिखेगा कि खोलने की कोशिश हुई, और किस समय
             JarvisBus.log("जाँच: $pkg खोलने की कोशिश की, " + timeText())
             JarvisBus.lastError = "आख़िरी खोलना: $pkg"
@@ -48,6 +50,7 @@ object MediaControl {
             val i = Intent(Intent.ACTION_VIEW, Uri.parse(url))
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             ctx.startActivity(i)
+            JarvisService.instance?.unloadSoon()
             true
         } catch (e: Exception) {
             false
