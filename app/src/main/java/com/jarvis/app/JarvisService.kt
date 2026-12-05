@@ -485,9 +485,9 @@ class JarvisService : Service() {
     }
 
     private fun loadModels() {
-        // हल्का मोड: Groq की चाबी हो और आवाज़-ताला बंद हो तो ~300 MB वाला Vosk मॉडल खोलते ही नहीं,
-        // ताकि फ़ोन मेमोरी कम पड़ने पर Jarvis को न मारे और माइक 24 घंटे चालू रहे
-        light = AppSettings.groqKey.isNotBlank() && !AppSettings.voiceLockActive()
+        // हल्का मोड (सिर्फ़ तब जब आपने "हल्का मोड चालू" कहा हो, Groq की चाबी हो और आवाज़-ताला बंद हो):
+        // ~300 MB वाला Vosk मॉडल खोलते ही नहीं, ताकि फ़ोन मेमोरी कम पड़ने पर Jarvis को न मारे
+        light = AppSettings.lightMode && AppSettings.groqKey.isNotBlank() && !AppSettings.voiceLockActive()
         if (light) {
             JarvisBus.log("जाँच: हल्का मोड चालू, भारी मॉडल नहीं खोला, बोली Groq से लिखी जाएगी")
             return
@@ -766,13 +766,19 @@ class JarvisService : Service() {
         var text: String? = null
         val key = AppSettings.groqKey
         if (key.isNotBlank()) {
+            JarvisBus.log("जाँच: बोली पकड़ी, Groq को भेज रहा हूँ")
             val r = GroqClient.transcribe(key, AudioUtil.wav(samples, samples.size))
-            if (r.text != null) {
-                text = r.text
+            val got = r.text
+            if (got != null) {
+                text = got
                 JarvisBus.lastError = ""
+                if (got.isBlank()) JarvisBus.log("जाँच: Groq ने कुछ लिखकर नहीं दिया")
             } else {
                 JarvisBus.lastError = r.error ?: ""
+                JarvisBus.log("जाँच: Groq की गड़बड़: " + (r.error ?: "अज्ञात"))
             }
+        } else if (light) {
+            JarvisBus.log("जाँच: Groq की चाबी खाली है, सेटिंग में डालकर सेव दबाइए")
         }
         if (text.isNullOrBlank()) {
             val offline = textOf(fJson)
