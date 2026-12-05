@@ -87,6 +87,16 @@
       "say": "ठीक है, गोला लगा रहा हूँ।",
       "act": "avatar",
       "arg": "orb"
+    },
+    {
+      "any": [
+        "हनी सिंह",
+        "हनी सिंग",
+        "honey singh"
+      ],
+      "say": "हनी सिंह के गाने यूट्यूब पर खोज रहा हूँ।",
+      "act": "youtube",
+      "arg": "Yo Yo Honey Singh songs"
     }
   ]
 }
