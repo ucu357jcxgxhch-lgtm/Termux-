@@ -219,6 +219,20 @@ class Router(private val s: JarvisService) {
         when {
             rule != null -> runRule(rule)
 
+            has(cmd, "हल्का मोड चालू", "हल्का मोड ऑन") -> {
+                AppSettings.lightMode = true
+                s.say(
+                    if (AppSettings.groqKey.isBlank()) "पहले सेटिंग में Groq की चाबी डालिए"
+                    else "हल्का मोड चालू। सुनना बंद करके Jarvis फिर चालू कीजिए",
+                    true
+                )
+            }
+
+            has(cmd, "हल्का मोड बंद", "हल्का मोड ऑफ") -> {
+                AppSettings.lightMode = false
+                s.say("हल्का मोड बंद। सुनना बंद करके Jarvis फिर चालू कीजिए", true)
+            }
+
             has(cmd, "सुनना बंद", "बातचीत बंद", "stop listening") -> runAct(Act.LISTEN_OFF)
 
             has(cmd, "फोन लगाओ", "फोन करो", "कॉल करो", "कॉल लगाओ", "call") -> callByVoice(cmd)

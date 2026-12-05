@@ -39,6 +39,11 @@ object AppSettings {
         get() = bool("always_on", true)
         set(v) = putBool("always_on", v)
 
+    // हल्का मोड: भारी ऑफ़लाइन मॉडल की जगह आवाज़ Groq से लिखवाओ (कहिए: "हल्का मोड चालू")
+    var lightMode: Boolean
+        get() = bool("light_mode", false)
+        set(v) = putBool("light_mode", v)
+
     var onlineVoice: Boolean
         get() = bool("online_voice", true)
         set(v) = putBool("online_voice", v)

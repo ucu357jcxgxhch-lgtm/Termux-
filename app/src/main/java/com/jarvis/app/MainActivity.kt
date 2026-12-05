@@ -23,6 +23,9 @@ class MainActivity : Activity(), JarvisBus.Ui {
 
     private lateinit var web: WebView
     private lateinit var root: FrameLayout
+    private var webDead = false          // स्क्रीन छिपने पर WebView हटा दिया गया
+    private var insTop = 0f
+    private var insBot = 0f
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -36,6 +39,28 @@ class MainActivity : Activity(), JarvisBus.Ui {
 
         root = FrameLayout(this)
         root.setBackgroundColor(0xFF07080C.toInt())
+        root.setOnApplyWindowInsetsListener { _, ins ->
+            val d = resources.displayMetrics.density
+            insTop = ins.systemWindowInsetTop / d
+            insBot = ins.systemWindowInsetBottom / d
+            js("Jarvis.onInsets(" + insTop + "," + insBot + ")")
+            ins
+        }
+
+        createWeb()
+        setContentView(root)
+
+        loadPage()
+        // पहले से रखी स्क्रीन दिखाओ, पीछे से नई ले आओ
+        Thread {
+            if (WebSync.sync(this)) runOnUiThread { loadPage() }
+        }.start()
+
+        if (AppSettings.onboarded) askBasePermissions()
+    }
+
+    // WebView बनाओ। स्क्रीन छिपे तो इसे हटाकर मेमोरी लौटाते हैं और लौटने पर फिर बनाते हैं
+    private fun createWeb() {
         web = WebView(this)
         web.setBackgroundColor(0xFF07080C.toInt())
 
@@ -61,29 +86,19 @@ class MainActivity : Activity(), JarvisBus.Ui {
                 }
                 return true
             }
-        }
 
-        root.setOnApplyWindowInsetsListener { _, ins ->
-            val top = ins.systemWindowInsetTop
-            val bottom = ins.systemWindowInsetBottom
-            val d = resources.displayMetrics.density
-            js("Jarvis.onInsets(" + (top / d) + "," + (bottom / d) + ")")
-            ins
+            // पन्ना लोड होने पर किनारों की नाप दोबारा भेजो (नया WebView बना हो तो ज़रूरी)
+            override fun onPageFinished(v: WebView?, url: String?) {
+                if (insTop > 0f || insBot > 0f) {
+                    js("Jarvis.onInsets(" + insTop + "," + insBot + ")")
+                }
+            }
         }
-
         root.addView(web, FrameLayout.LayoutParams(-1, -1))
-        setContentView(root)
-
-        loadPage()
-        // पहले से रखी स्क्रीन दिखाओ, पीछे से नई ले आओ
-        Thread {
-            if (WebSync.sync(this)) runOnUiThread { loadPage() }
-        }.start()
-
-        if (AppSettings.onboarded) askBasePermissions()
     }
 
     fun loadPage() {
+        if (webDead) return
         web.loadUrl(WebSync.pageUrl(this))
     }
 
@@ -184,6 +199,11 @@ class MainActivity : Activity(), JarvisBus.Ui {
     override fun onStart() {
         super.onStart()
         JarvisBus.ui = this
+        if (webDead) {
+            webDead = false
+            createWeb()
+            loadPage()
+        }
     }
 
     override fun onResume() {
@@ -196,6 +216,14 @@ class MainActivity : Activity(), JarvisBus.Ui {
 
     override fun onStop() {
         JarvisBus.ui = null
+        // स्क्रीन छिपी है: WebView (ब्राउज़र इंजन) की मेमोरी लौटा दो, ताकि फ़ोन Jarvis को न मारे
+        try {
+            web.stopLoading()
+            root.removeView(web)
+            web.destroy()
+            webDead = true
+        } catch (e: Exception) {
+        }
         super.onStop()
     }
 
