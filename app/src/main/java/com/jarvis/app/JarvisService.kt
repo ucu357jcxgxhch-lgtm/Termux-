@@ -91,6 +91,7 @@ class JarvisService : Service() {
         AppSettings.init(this)
         // जाँच: सेवा कब और क्यों शुरू हुई (intent null = सिस्टम ने दोबारा शुरू की)
         JarvisBus.log("जाँच: सेवा शुरू हुई, " + (if (intent == null) "सिस्टम ने दोबारा शुरू की" else "ऐप या बटन से") + ", " + timeText())
+        logExitReasons()
 
         if (intent?.action == ACTION_STOP) {
             AppSettings.alwaysOn = false
@@ -105,6 +106,51 @@ class JarvisService : Service() {
         }
         if (!alive) startEverything()
         return START_STICKY
+    }
+
+    // Android 11+: पिछली बार प्रक्रिया क्यों मरी, सिस्टम खुद बताता है। नई वजह एक बार ही दिखती है
+    @SuppressLint("NewApi")
+    private fun logExitReasons() {
+        if (Build.VERSION.SDK_INT < 30) return
+        try {
+            val am = getSystemService(ACTIVITY_SERVICE) as android.app.ActivityManager
+            val sp = getSharedPreferences("jarvis_exit", MODE_PRIVATE)
+            val seen = sp.getLong("ts", 0L)
+            var newest = seen
+            for (r in am.getHistoricalProcessExitReasons(packageName, 0, 5).reversed()) {
+                if (r.timestamp <= seen) continue
+                if (r.timestamp > newest) newest = r.timestamp
+                JarvisBus.log(
+                    "जाँच: पिछली बार बंद होने की वजह: " + exitName(r.reason) +
+                        " (कोड " + r.reason + "), " + (r.description ?: "") +
+                        ", importance=" + r.importance
+                )
+            }
+            if (newest > seen) sp.edit().putLong("ts", newest).apply()
+        } catch (e: Throwable) {
+        }
+    }
+
+    @SuppressLint("NewApi")
+    private fun exitName(c: Int): String {
+        return when (c) {
+            android.app.ApplicationExitInfo.REASON_EXIT_SELF -> "खुद बंद (EXIT_SELF)"
+            android.app.ApplicationExitInfo.REASON_SIGNALED -> "सिस्टम ने मारा (SIGNALED)"
+            android.app.ApplicationExitInfo.REASON_LOW_MEMORY -> "मेमोरी कम (LOW_MEMORY)"
+            android.app.ApplicationExitInfo.REASON_CRASH -> "क्रैश (CRASH)"
+            android.app.ApplicationExitInfo.REASON_CRASH_NATIVE -> "नेटिव क्रैश (CRASH_NATIVE)"
+            android.app.ApplicationExitInfo.REASON_ANR -> "ANR (अटक गया)"
+            android.app.ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> "शुरू नहीं हो पाई (INITIALIZATION_FAILURE)"
+            android.app.ApplicationExitInfo.REASON_PERMISSION_CHANGE -> "अनुमति बदली (PERMISSION_CHANGE)"
+            android.app.ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE -> "ज़्यादा संसाधन (EXCESSIVE_RESOURCE_USAGE)"
+            android.app.ApplicationExitInfo.REASON_USER_REQUESTED -> "आपने बंद किया (USER_REQUESTED)"
+            android.app.ApplicationExitInfo.REASON_USER_STOPPED -> "यूज़र ने रोका (USER_STOPPED)"
+            android.app.ApplicationExitInfo.REASON_DEPENDENCY_DIED -> "निर्भर सेवा मरी (DEPENDENCY_DIED)"
+            android.app.ApplicationExitInfo.REASON_OTHER -> "अन्य (OTHER)"
+            android.app.ApplicationExitInfo.REASON_UNKNOWN -> "अज्ञात (UNKNOWN)"
+            android.app.ApplicationExitInfo.REASON_FREEZER -> "फ्रीज़र ने रोका (FREEZER)"
+            else -> "कोड $c"
+        }
     }
 
     override fun onDestroy() {
