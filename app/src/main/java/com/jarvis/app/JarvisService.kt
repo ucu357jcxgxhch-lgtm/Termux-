@@ -35,6 +35,7 @@ class JarvisService : Service() {
     companion object {
         @Volatile var instance: JarvisService? = null
         const val ACTION_STOP = "com.jarvis.app.STOP"
+        const val ACTION_RESUME = "com.jarvis.app.RESUME"
         private const val CHANNEL = "jarvis_listen"
         private const val NOTIF_ID = 7
         private const val WAKE_MS = 60 * 60 * 1000L     // वेक-लॉक 1 घंटे का, वॉचडॉग हर 5 मिनट में फिर लेता है
@@ -56,6 +57,9 @@ class JarvisService : Service() {
     private var audioThread: Thread? = null
 
     @Volatile private var alive = false
+    @Volatile private var paused = false      // दूसरा ऐप खुला है, सुनना रुका है
+    @Volatile private var light = false       // हल्का मोड: भारी मॉडल नहीं खुले, आवाज़ Groq से लिखी जाती है
+    private val pauseLock = Any()
     @Volatile private var ignoreUntil = 0L
 
     private var model: Model? = null
@@ -105,6 +109,7 @@ class JarvisService : Service() {
             return START_NOT_STICKY
         }
         if (!alive) startEverything()
+        if (intent?.action == ACTION_RESUME) resumeListening()
         return START_STICKY
     }
 
@@ -185,11 +190,102 @@ class JarvisService : Service() {
             } catch (e: Exception) {
             }
             val t = audioThread
-            if (t == null || !t.isAlive) {
+            if (!paused && (t == null || !t.isAlive)) {
                 JarvisBus.log("जाँच: सुनने वाला थ्रेड रुका था, दोबारा शुरू किया")
                 audioThread = Thread({ audioMain() }, "jarvis-audio").also { it.start() }
             }
             keepHandler.postDelayed(this, TICK_MS)
+        }
+    }
+
+    private fun buildNotif(): Notification {
+        val fl = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), fl)
+        val stop = PendingIntent.getService(
+            this, 1, Intent(this, JarvisService::class.java).setAction(ACTION_STOP), fl
+        )
+        val b = Notification.Builder(this, CHANNEL)
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentIntent(open)
+            .setOngoing(true)
+        if (paused) {
+            val resume = PendingIntent.getService(
+                this, 4, Intent(this, JarvisService::class.java).setAction(ACTION_RESUME), fl
+            )
+            b.setContentTitle("Jarvis रुका हुआ है").setContentText("दूसरा ऐप खुला है, सुनना बंद है")
+            b.addAction(
+                Notification.Action.Builder(
+                    Icon.createWithResource(this, android.R.drawable.ic_media_play), "सुनना शुरू करो", resume
+                ).build()
+            )
+        } else {
+            b.setContentTitle("Jarvis सुन रहा है").setContentText("माइक चालू है")
+        }
+        b.addAction(
+            Notification.Action.Builder(
+                Icon.createWithResource(this, android.R.drawable.ic_media_pause), "बंद करो", stop
+            ).build()
+        )
+        return b.build()
+    }
+
+    private fun updateNotif() {
+        try {
+            (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(NOTIF_ID, buildNotif())
+        } catch (e: Exception) {
+        }
+    }
+
+    // दूसरा ऐप खुलते ही: सुनना रोको और मॉडल की मेमोरी खाली करो, वरना फ़ोन Jarvis को मार देता है
+    fun pauseForApp() {
+        if (!alive || paused) return
+        paused = true
+        JarvisBus.log("जाँच: दूसरा ऐप खुला, सुनना रोका और मेमोरी खाली की, " + timeText())
+        JarvisBus.setStatus("सुनना रुका है, फिर चालू करने के लिए Jarvis खोलें")
+        JarvisBus.setMode(OrbView.Mode.IDLE)
+        main.post { updateNotif() }
+        Thread({
+            try { audioThread?.join(2500) } catch (e: Exception) {}
+            closeModels(true)
+        }, "jarvis-pause").start()
+    }
+
+    // Jarvis खोलने पर या सूचना के "सुनना शुरू करो" से दोबारा सुनना शुरू
+    fun resumeListening() {
+        if (!alive || !paused) return
+        Thread({
+            try { audioThread?.join(5000) } catch (e: Exception) {}
+            var go = false
+            synchronized(pauseLock) {
+                if (paused && alive) {
+                    paused = false
+                    go = true
+                }
+            }
+            if (go) {
+                JarvisBus.log("जाँच: सुनना फिर शुरू, " + timeText())
+                JarvisBus.setStatus("मॉडल तैयार हो रहे हैं...")
+                main.post { updateNotif() }
+                audioThread = Thread({ audioMain("फिर से सुन रहा हूँ") }, "jarvis-audio").also { it.start() }
+            }
+        }, "jarvis-resume").start()
+    }
+
+    // सब मॉडल बंद करो (दो जगह से एक साथ बंद न हों, इसलिए ताले के अंदर)
+    private fun closeModels(onlyIfPaused: Boolean = false) {
+        synchronized(pauseLock) {
+            if (!onlyIfPaused || paused) {
+                try { recGrammar?.close() } catch (e: Throwable) {}
+                try { recFree?.close() } catch (e: Throwable) {}
+                try { spkModel?.close() } catch (e: Throwable) {}
+                try { model?.close() } catch (e: Throwable) {}
+                recGrammar = null
+                recFree = null
+                spkModel = null
+                model = null
+                JarvisBus.voskReady = false
+                JarvisBus.spkReady = false
+            }
         }
     }
 
@@ -203,26 +299,7 @@ class JarvisService : Service() {
         val ch = NotificationChannel(CHANNEL, "Jarvis सुन रहा है", NotificationManager.IMPORTANCE_LOW)
         nm.createNotificationChannel(ch)
 
-        val open = PendingIntent.getActivity(
-            this, 0, Intent(this, MainActivity::class.java),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
-        val stopIntent = Intent(this, JarvisService::class.java).setAction(ACTION_STOP)
-        val stop = PendingIntent.getService(
-            this, 1, stopIntent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
-        val action = Notification.Action.Builder(
-            Icon.createWithResource(this, android.R.drawable.ic_media_pause), "बंद करो", stop
-        ).build()
-
-        val n = Notification.Builder(this, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle("Jarvis सुन रहा है")
-            .setContentText("माइक चालू है")
-            .setContentIntent(open)
-            .addAction(action)
-            .setOngoing(true)
-            .build()
+        val n = buildNotif()
 
         return try {
             if (Build.VERSION.SDK_INT >= 29) {
@@ -278,14 +355,8 @@ class JarvisService : Service() {
         } catch (e: Exception) {
         }
 
-        try { recGrammar?.close() } catch (e: Throwable) {}
-        try { recFree?.close() } catch (e: Throwable) {}
-        try { spkModel?.close() } catch (e: Throwable) {}
-        try { model?.close() } catch (e: Throwable) {}
-        recGrammar = null
-        recFree = null
-        spkModel = null
-        model = null
+        paused = false
+        closeModels()
 
         voice?.shutdown()
         voice = null
@@ -353,6 +424,10 @@ class JarvisService : Service() {
     }
 
     fun startVoiceEnroll() {
+        if (light) {
+            say("हल्के मोड में आवाज़ सीखना नहीं चलता। Groq की चाबी हटाकर Jarvis दोबारा चालू कीजिए", true)
+            return
+        }
         enrollVecs.clear()
         enrolling = true
         enrollDeadline = SystemClock.elapsedRealtime() + 90_000
@@ -393,19 +468,30 @@ class JarvisService : Service() {
 
     // ---- सुनने का मुख्य चक्र ----
 
-    private fun audioMain() {
+    private fun audioMain(announce: String? = "Jarvis online") {
         loadModels()
-        JarvisBus.setStatus("मैं सुन रहा हूँ")
-        say("Jarvis online", true)
+        if (!paused) {
+            JarvisBus.setStatus("मैं सुन रहा हूँ")
+            if (announce != null) say(announce, true)
+        }
         try {
             listenLoop()
         } catch (e: Throwable) {
             JarvisBus.lastError = "सुनने का चक्र रुका: " + (e.message ?: e.javaClass.simpleName)
             JarvisBus.setStatus("सुनना रुक गया")
         }
+        // लोड होते समय रोक लग गई हो तो अभी-अभी लोड हुए मॉडल भी तुरंत छोड़ दो
+        if (paused) closeModels(true)
     }
 
     private fun loadModels() {
+        // हल्का मोड: Groq की चाबी हो और आवाज़-ताला बंद हो तो ~300 MB वाला Vosk मॉडल खोलते ही नहीं,
+        // ताकि फ़ोन मेमोरी कम पड़ने पर Jarvis को न मारे और माइक 24 घंटे चालू रहे
+        light = AppSettings.groqKey.isNotBlank() && !AppSettings.voiceLockActive()
+        if (light) {
+            JarvisBus.log("जाँच: हल्का मोड चालू, भारी मॉडल नहीं खोला, बोली Groq से लिखी जाएगी")
+            return
+        }
         try {
             val dir = ModelStore.voskDir(this)
             if (dir != null) {
@@ -479,7 +565,7 @@ class JarvisService : Service() {
         var noise = 250.0
         var rec: AudioRecord? = null
 
-        while (alive) {
+        while (alive && !paused) {
             if (rec == null) {
                 rec = openRecord()
                 if (rec == null) {
@@ -640,6 +726,7 @@ class JarvisService : Service() {
     }
 
     private fun process(samples: ShortArray, gJson: String, fJson: String, frames: Int) {
+        if (paused) return
         val spk = spkVector(fJson)
 
         // 1. आवाज़ सीखना

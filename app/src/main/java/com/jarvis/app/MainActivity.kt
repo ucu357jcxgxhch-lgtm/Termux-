@@ -188,6 +188,7 @@ class MainActivity : Activity(), JarvisBus.Ui {
 
     override fun onResume() {
         super.onResume()
+        JarvisService.instance?.resumeListening()
         JarvisService.instance?.refreshOverlay()
         val live = android.provider.Settings.canDrawOverlays(this) && AppSettings.edgeLight && JarvisBus.running
         js("Jarvis.onOverlay(" + live + ");Jarvis.onPerms()")
