@@ -29,6 +29,12 @@ object AppLauncher {
         "गूगल पे" to "com.google.android.apps.nbu.paisa.user"
     )
 
+    private val alts: Map<String, List<String>> = mapOf(
+        "com.facebook.katana" to listOf("com.facebook.lite"),
+        "com.whatsapp" to listOf("com.whatsapp.w4b"),
+        "com.twitter.android" to listOf("com.twitter.android.lite")
+    )
+
     // खुल गया तो true
     fun open(ctx: Context, spoken: String): Boolean {
         val name = norm(spoken)
@@ -38,6 +44,8 @@ object AppLauncher {
         for ((key, pkg) in aliases) {
             if (name.contains(norm(key))) {
                 if (MediaControl.openApp(ctx, pkg)) return true
+                // Lite/दूसरा संस्करण लगा हो तो वह खोलो
+                for (alt in alts[pkg].orEmpty()) if (MediaControl.openApp(ctx, alt)) return true
                 if (pkg == "com.android.vending") {
                     return MediaControl.openUrl(ctx, "https://play.google.com/store")
                 }

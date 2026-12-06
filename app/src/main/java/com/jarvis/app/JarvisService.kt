@@ -39,8 +39,8 @@ class JarvisService : Service() {
         private const val CHANNEL = "jarvis_listen"
         private const val NOTIF_ID = 7
         private const val WAKE_MS = 60 * 60 * 1000L     // वेक-लॉक 1 घंटे का, वॉचडॉग हर 5 मिनट में फिर लेता है
-        private const val TICK_MS = 5 * 60 * 1000L
-        private const val IDLE_UNLOAD_MS = 20_000L   // इतनी देर बात न हो तो भारी मॉडल मेमोरी से हटाओ
+        private const val TICK_MS = 60 * 1000L
+        private const val IDLE_UNLOAD_MS = 120_000L   // इतनी देर बात न हो तो भारी मॉडल मेमोरी से हटाओ
         private const val COLD_MIN_FRAMES = 12        // मॉडल बंद हो तो इससे छोटी आवाज़ (खाँसी, खटका) पर मॉडल न खोलो
         private const val FRAME = 320            // 20 मिलीसेकंड
         private const val PREROLL = 15           // बोलने से पहले की 300 मिलीसेकंड
@@ -65,6 +65,7 @@ class JarvisService : Service() {
     private var lastUse = 0L
     @Volatile private var geminiOffUntil = 0L   // Gemini फेल हुआ तो कुछ देर न आज़माओ, वरना हर बात पर इंतज़ार
     @Volatile private var groqBadKey = ""     // जिस चाबी पर Groq ने 401 दिया, उसे दोबारा न भेजो
+    @Volatile private var wantLoad = false   // क्लाउड फेल हुआ: अगली बार के लिए ऑफ़लाइन मॉडल अभी खोलो
     @Volatile private var light = false       // हल्का मोड: भारी मॉडल नहीं खुले, आवाज़ Groq से लिखी जाती है
     private val pauseLock = Any()
     @Volatile private var ignoreUntil = 0L
@@ -196,6 +197,7 @@ class JarvisService : Service() {
                 wake?.let { if (!it.isHeld) it.acquire(WAKE_MS) }
             } catch (e: Exception) {
             }
+            if (AppSettings.edgeLight) main.post { checkOverlay() }
             val t = audioThread
             if (!paused && (t == null || !t.isAlive)) {
                 JarvisBus.log("जाँच: सुनने वाला थ्रेड रुका था, दोबारा शुरू किया")
@@ -343,7 +345,7 @@ class JarvisService : Service() {
         val ov = EdgeOverlay(this)
         overlay = ov
         JarvisBus.overlay = ov
-        if (AppSettings.edgeLight) ov.show()
+        if (AppSettings.edgeLight) checkOverlay()
 
         JarvisBus.setMode(OrbView.Mode.IDLE)
         JarvisBus.setStatus("मॉडल तैयार हो रहे हैं...")
@@ -412,9 +414,24 @@ class JarvisService : Service() {
         }, 2200)
     }
 
+    private var ovWarned = false
+
+    private fun checkOverlay() {
+        val ov = overlay ?: return
+        if (ov.isShowing()) return
+        if (!ov.canShow()) {
+            if (!ovWarned) {
+                ovWarned = true
+                JarvisBus.log("जाँच: किनारे की रोशनी बंद है, फ़ोन सेटिंग में Jarvis को \"दूसरे ऐप के ऊपर दिखाओ\" की अनुमति दीजिए")
+            }
+            return
+        }
+        if (!ov.show()) JarvisBus.log("जाँच: " + JarvisBus.lastError)
+    }
+
     fun refreshOverlay() {
         main.post {
-            if (AppSettings.edgeLight) overlay?.show() else overlay?.hide()
+            if (AppSettings.edgeLight) checkOverlay() else overlay?.hide()
         }
     }
 
@@ -632,6 +649,13 @@ class JarvisService : Service() {
                 JarvisBus.log("जाँच: भारी मॉडल बंद किया, मेमोरी खाली, " + timeText())
             }
 
+            // क्लाउड फेल हुआ था: अब चुपचाप ऑफ़लाइन मॉडल खोलो ताकि अगला कमांड तेज़ चले
+            if (wantLoad && !loaded && !inSpeech) {
+                wantLoad = false
+                ensureModels()
+                lastUse = SystemClock.elapsedRealtime()
+            }
+
             // आवाज़ सीखना बहुत देर चले तो रद्द
             if (enrolling && now > enrollDeadline) {
                 enrolling = false
@@ -729,6 +753,12 @@ class JarvisService : Service() {
                     // मॉडल खुला था: बोलते समय ही फ़ीड हो चुका है
                     gJson = try { recGrammar?.finalResult ?: "" } catch (e: Throwable) { "" }
                     fJson = try { recFree?.finalResult ?: "" } catch (e: Throwable) { "" }
+                } else if (frames >= COLD_MIN_FRAMES &&
+                    AppSettings.geminiKey.isNotBlank() &&
+                    SystemClock.elapsedRealtime() > geminiOffUntil &&
+                    !enrolling && !AppSettings.voiceLockActive()
+                ) {
+                    // मॉडल बंद है पर Gemini चालू है: मॉडल खोले बिना सीधे क्लाउड से लिखवाओ (तेज़)
                 } else if (frames >= COLD_MIN_FRAMES) {
                     // मॉडल बंद था: अभी खोलो और पूरी रिकॉर्डिंग एक साथ पहचानो (कुछ सेकंड लगते हैं)
                     ensureModels()
@@ -863,6 +893,7 @@ class JarvisService : Service() {
         } else if (light && key.isBlank() && gKey.isBlank()) {
             JarvisBus.log("जाँच: Groq/Gemini की चाबी खाली है, सेटिंग में डालकर सेव दबाइए")
         }
+        if (text.isNullOrBlank() && !loaded && !light) wantLoad = true
         if (text.isNullOrBlank()) {
             val offline = textOf(fJson)
             if (offline.isNotBlank()) text = offline
