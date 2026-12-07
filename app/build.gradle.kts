@@ -1,3 +1,6 @@
+import java.net.HttpURLConnection
+import java.net.URL
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -10,8 +13,8 @@ val sherpaAar = file("libs/sherpa-onnx-$sherpaVer.aar")
 if (!sherpaAar.exists() || sherpaAar.length() < 1_000_000L) {
     try {
         sherpaAar.parentFile.mkdirs()
-        val c = java.net.URL("https://github.com/k2-fsa/sherpa-onnx/releases/download/v$sherpaVer/sherpa-onnx-$sherpaVer.aar")
-            .openConnection() as java.net.HttpURLConnection
+        val c = URL("https://github.com/k2-fsa/sherpa-onnx/releases/download/v$sherpaVer/sherpa-onnx-$sherpaVer.aar")
+            .openConnection() as HttpURLConnection
         c.connectTimeout = 20000
         c.readTimeout = 60000
         c.instanceFollowRedirects = true
