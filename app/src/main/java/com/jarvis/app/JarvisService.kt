@@ -351,6 +351,7 @@ class JarvisService : Service() {
         JarvisBus.setStatus("मॉडल तैयार हो रहे हैं...")
 
         audioThread = Thread({ audioMain() }, "jarvis-audio").also { it.start() }
+        if (AppSettings.voiceLockActive()) Thread({ SpeakerId.prepare(this) }, "jarvis-spk").start()
     }
 
     private fun stopEverything() {
@@ -447,14 +448,17 @@ class JarvisService : Service() {
     }
 
     fun startVoiceEnroll() {
-        if (light) {
-            say("हल्के मोड में आवाज़ सीखना नहीं चलता। Groq की चाबी हटाकर Jarvis दोबारा चालू कीजिए", true)
-            return
-        }
         enrollVecs.clear()
-        enrolling = true
-        enrollDeadline = SystemClock.elapsedRealtime() + 90_000
-        say("ठीक है, अब तीन अलग-अलग वाक्य बोलिए, हर वाक्य थोड़ा लंबा रखिए", true)
+        if (!SpeakerId.hasModel(this)) say("पहले आवाज़ पहचान का छोटा मॉडल उतार रहा हूँ, थोड़ा रुकिए", true)
+        Thread({
+            if (!SpeakerId.prepare(this)) {
+                say("आवाज़ पहचान नहीं खुली, चैट में कारण देखिए", true)
+            } else {
+                enrolling = true
+                enrollDeadline = SystemClock.elapsedRealtime() + 90_000
+                say("ठीक है, अब तीन अलग-अलग वाक्य बोलिए, हर वाक्य पाँच सेकंड का रखिए", true)
+            }
+        }, "jarvis-enroll").start()
     }
 
     fun onTermuxResult(label: String, exit: Int, out: String, err: String, errmsg: String) {
@@ -542,8 +546,7 @@ class JarvisService : Service() {
         // ~300 MB वाला Vosk मॉडल खोलते ही नहीं, ताकि फ़ोन मेमोरी कम पड़ने पर Jarvis को न मारे
         val wasLight = light
         light = AppSettings.lightMode &&
-            (AppSettings.groqKey.isNotBlank() || AppSettings.geminiKey.isNotBlank()) &&
-            !AppSettings.voiceLockActive()
+            (AppSettings.groqKey.isNotBlank() || AppSettings.geminiKey.isNotBlank())
         if (light) {
             if (!wasLight) JarvisBus.log("जाँच: हल्का मोड चालू, भारी मॉडल नहीं खोला, बोली इंटरनेट (Groq/Gemini) से लिखी जाएगी")
             return
@@ -727,7 +730,7 @@ class JarvisService : Service() {
             }
 
             // आधी बात पर तुरंत चलाना (आवाज़-लॉक बंद हो तब ही, वरना पहले आवाज़ जाँचनी होती है)
-            if (!handled && frameNo % 5 == 0 && !enrolling && !AppSettings.voiceLockActive()) {
+            if (!handled && frameNo % 5 == 0 && !enrolling && !AppSettings.voiceLockActive() && !AppSettings.needWake) {
                 val partial = try {
                     JSONObject(recGrammar?.partialResult ?: "{}").optString("partial", "")
                 } catch (e: Throwable) {
@@ -756,7 +759,7 @@ class JarvisService : Service() {
                 } else if (frames >= COLD_MIN_FRAMES &&
                     AppSettings.geminiKey.isNotBlank() &&
                     SystemClock.elapsedRealtime() > geminiOffUntil &&
-                    !enrolling && !AppSettings.voiceLockActive()
+                    !enrolling
                 ) {
                     // मॉडल बंद है पर Gemini चालू है: मॉडल खोले बिना सीधे क्लाउड से लिखवाओ (तेज़)
                 } else if (frames >= COLD_MIN_FRAMES) {
@@ -816,13 +819,22 @@ class JarvisService : Service() {
         }
     }
 
+    private val wakeRe = Regex("jarv[ie]s|जा?र्?व[िी][सशज]", RegexOption.IGNORE_CASE)
+
+    private fun wakeOk(text: String): Boolean {
+        if (!AppSettings.needWake || enrolling) return true
+        if (wakeRe.containsMatchIn(text)) return true
+        JarvisBus.log("जाँच: \"जार्विस\" नहीं बोला गया, अनदेखा किया")
+        return false
+    }
+
     private fun process(samples: ShortArray, gJson: String, fJson: String, frames: Int) {
         if (paused) return
         val spk = spkVector(fJson)
 
         // 1. आवाज़ सीखना
         if (enrolling) {
-            handleEnroll(spk, frames)
+            handleEnroll(samples, frames)
             return
         }
 
@@ -830,14 +842,23 @@ class JarvisService : Service() {
         if (AppSettings.voiceLockActive()) {
             val owner = AppSettings.ownerVoice
             if (owner != null) {
-                if (spk == null) {
+                if (frames < 25) {
                     JarvisBus.log("आवाज़ बहुत छोटी थी, अनदेखा किया")
                     return
                 }
-                val d = AudioUtil.cosineDistance(owner, spk)
-                if (d > AppSettings.voiceThreshold / 100.0) {
-                    JarvisBus.log("अनजान आवाज़ (दूरी %.2f), अनदेखा किया".format(Locale.US, d))
-                    return
+                if (SpeakerId.prepare(this)) {
+                    val e = SpeakerId.embed(samples)
+                    if (e != null && e.size == owner.size) {
+                        val d = AudioUtil.cosineDistance(owner, e)
+                        if (d > AppSettings.voiceThreshold / 100.0) {
+                            JarvisBus.log("अनजान आवाज़ (दूरी %.2f), अनदेखा किया".format(Locale.US, d))
+                            return
+                        }
+                    } else if (e != null) {
+                        JarvisBus.log("जाँच: पुरानी आवाज़ की छाप है, \"मेरी आवाज़ याद करो\" दोबारा बोलिए")
+                    }
+                } else {
+                    JarvisBus.log("जाँच: आवाज़ पहचान तैयार नहीं, इस बार ताला छोड़ा")
                 }
             }
         }
@@ -846,6 +867,7 @@ class JarvisService : Service() {
         val g = textOf(gJson)
         if (g.isNotBlank() && !g.contains("[unk]")) {
             val act = Phrases.instant(g)
+            if (act != null && !wakeOk(g)) return
             if (act != null) {
                 JarvisBus.log("तुम: $g")
                 main.post { router?.runAct(act) }
@@ -908,13 +930,19 @@ class JarvisService : Service() {
         val low = finalText.lowercase(Locale.ROOT).trim()
         if (low.length < 2 || HALLUCINATIONS.any { low == it || low == "$it." }) return
 
+        if (!wakeOk(finalText)) return
         JarvisBus.log("तुम: $finalText")
         main.post { router?.handleText(finalText) }
     }
 
-    private fun handleEnroll(spk: FloatArray?, frames: Int) {
-        if (spk == null || frames < 40) {
+    private fun handleEnroll(samples: ShortArray, frames: Int) {
+        if (frames < 100) {
             say("थोड़ा लंबा वाक्य बोलिए", true)
+            return
+        }
+        val spk = SpeakerId.embed(samples)
+        if (spk == null) {
+            say("आवाज़ समझ नहीं आई, फिर बोलिए", true)
             return
         }
         enrollVecs.add(spk)

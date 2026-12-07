@@ -44,6 +44,11 @@ object AppSettings {
         get() = bool("light_mode", false)
         set(v) = putBool("light_mode", v)
 
+    // कमांड तभी चले जब वाक्य में "जार्विस" बोला गया हो (बाहरी आवाज़ों से बचाव)
+    var needWake: Boolean
+        get() = bool("need_wake", false)
+        set(v) = putBool("need_wake", v)
+
     var onlineVoice: Boolean
         get() = bool("online_voice", true)
         set(v) = putBool("online_voice", v)

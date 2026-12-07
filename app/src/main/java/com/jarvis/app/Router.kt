@@ -221,6 +221,16 @@ class Router(private val s: JarvisService) {
         when {
             rule != null -> runRule(rule)
 
+            has(cmd, "जार्विस शब्द बंद", "नाम बोलना ज़रूरी नहीं", "नाम बोलना जरूरी नहीं") -> {
+                AppSettings.needWake = false
+                s.say("ठीक है, अब नाम बोले बिना भी सुनूँगा", true)
+            }
+
+            has(cmd, "जार्विस शब्द चालू", "नाम बोलना ज़रूरी", "नाम बोलना जरूरी") -> {
+                AppSettings.needWake = true
+                s.say("ठीक है, अब कमांड से पहले मेरा नाम बोलिए", true)
+            }
+
             has(cmd, "हल्का मोड चालू", "हल्का मोड ऑन") -> {
                 AppSettings.lightMode = true
                 s.say(
@@ -239,7 +249,7 @@ class Router(private val s: JarvisService) {
 
             has(cmd, "फोन लगाओ", "फोन करो", "कॉल करो", "कॉल लगाओ", "call") -> callByVoice(cmd)
 
-            has(cmd, "आवाज") && has(cmd, "सीख") -> runAct(Act.LEARN_VOICE)
+            has(cmd, "आवाज") && (has(cmd, "सीख") || has(cmd, "याद")) -> runAct(Act.LEARN_VOICE)
 
             has(cmd, "चेहरा") && has(cmd, "सीख") -> runAct(Act.LEARN_FACE)
 
