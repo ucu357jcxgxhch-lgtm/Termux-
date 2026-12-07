@@ -1,5 +1,7 @@
 package com.jarvis.app
 
+import android.os.Build
+
 import android.accessibilityservice.AccessibilityService
 import android.content.Context
 import org.json.JSONArray
@@ -361,9 +363,19 @@ class Router(private val s: JarvisService) {
                 if (!MediaControl.openUrl(ctx, url)) s.say("यह खोल नहीं पाया", true)
             }
 
+            has(cmd, "wifi", "wi-fi", "वाईफाई", "वाई फाई", "वायफाय", "वाईफ़ाई", "वाई-फाई") -> {
+                s.say("Android अब ऐप को वाई-फाई खुद चालू-बंद करने नहीं देता। वाई-फाई का पैनल खोल रहा हूँ", true)
+                openSettingsScreen(if (Build.VERSION.SDK_INT >= 29) "android.settings.panel.action.WIFI" else android.provider.Settings.ACTION_WIFI_SETTINGS)
+            }
+
+            has(cmd, "bluetooth", "ब्लूटूथ", "ब्लू टूथ", "बलूटूथ", "ब्लुटूथ", "बिलूत", "ब्लूतूथ") -> {
+                s.say("Android अब ऐप को ब्लूटूथ खुद चालू-बंद करने नहीं देता। ब्लूटूथ की सेटिंग खोल रहा हूँ", true)
+                openSettingsScreen(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)
+            }
+
             has(cmd, "खोलो", "खोल दो", "चालू करो", "open") -> openByName(cmd)
 
-            has(cmd, "समय", "टाइम", "time") -> runAct(Act.TIME)
+            has(cmd, "समय", "टाइम", "time", "टैम", "कितना बजा", "कितने बजे") -> runAct(Act.TIME)
 
             has(cmd, "तारीख", "तिथि", "date") -> runAct(Act.DATE)
 
@@ -508,6 +520,22 @@ class Router(private val s: JarvisService) {
         }
         AppSettings.termuxDir = dir
         s.say("फोल्डर बदल दिया: $dir", true)
+    }
+
+    private fun openSettingsScreen(action: String) {
+        try {
+            val i = android.content.Intent(action)
+            i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            ctx.startActivity(i)
+        } catch (e: Exception) {
+            try {
+                val i = android.content.Intent(android.provider.Settings.ACTION_SETTINGS)
+                i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                ctx.startActivity(i)
+            } catch (e2: Exception) {
+                s.say("सेटिंग नहीं खुल पाई", true)
+            }
+        }
     }
 
     private fun hasWord(cmd: String, w: String): Boolean {
