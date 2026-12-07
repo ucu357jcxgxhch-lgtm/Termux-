@@ -19,6 +19,14 @@ object SpeakerId {
     @Volatile private var extractor: Any? = null
     private var failedAt = 0L
 
+    // दूसरा ऐप खुलने पर मेमोरी खाली करने के लिए (अगली बार ज़रूरत पड़ने पर अपने आप फिर खुलेगा)
+    @Synchronized
+    fun release() {
+        val ex = extractor ?: return
+        extractor = null
+        try { call(ex, "release") } catch (t: Throwable) {}
+    }
+
     fun file(ctx: Context) = File(ctx.filesDir, "spk_model.onnx")
 
     fun hasModel(ctx: Context): Boolean = file(ctx).let { it.exists() && it.length() > 1_000_000 }

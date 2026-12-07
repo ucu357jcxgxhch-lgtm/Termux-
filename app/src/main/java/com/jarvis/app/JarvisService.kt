@@ -351,6 +351,10 @@ class JarvisService : Service() {
         JarvisBus.setStatus("मॉडल तैयार हो रहे हैं...")
 
         audioThread = Thread({ audioMain() }, "jarvis-audio").also { it.start() }
+        Thread({
+            Thread.sleep(8000)
+            JarvisBus.log("जाँच: Jarvis की मेमोरी अभी " + memText())
+        }, "jarvis-mem0").start()
         if (AppSettings.voiceLockActive()) Thread({ SpeakerId.prepare(this) }, "jarvis-spk").start()
     }
 
@@ -514,6 +518,22 @@ class JarvisService : Service() {
     // दूसरा ऐप खुलते ही बुलाओ: सुनने वाला धागा मॉडल हटा देगा (माइक चालू रहता है)
     fun unloadSoon() {
         if (loaded) unloadNow = true
+        // आवाज़ पहचान का छोटा मॉडल भी हटाओ, मेमोरी का हाल चैट में दिखाओ
+        Thread({
+            val before = memText()
+            SpeakerId.release()
+            JarvisBus.log("जाँच: दूसरा ऐप खुला, Jarvis की मेमोरी $before → " + memText())
+        }, "jarvis-mem").start()
+    }
+
+    private fun memText(): String {
+        return try {
+            val am = getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+            val mi = am.getProcessMemoryInfo(intArrayOf(android.os.Process.myPid()))[0]
+            (mi.totalPss / 1024).toString() + " MB"
+        } catch (e: Throwable) {
+            "पता नहीं"
+        }
     }
 
     private fun ensureModels() {
