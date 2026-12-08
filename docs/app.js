@@ -149,7 +149,9 @@ function pageHome() {
   }
   const quick = [['▶️', 'यूट्यूब', 'यूट्यूब खोलो'], ['📸', 'इंस्टाग्राम', 'इंस्टाग्राम खोलो'], ['🛍️', 'प्ले स्टोर', 'प्ले स्टोर खोलो'],
     ['📷', 'फोटो', 'फोटो खींचो'], ['🕒', 'समय', 'समय बताओ'], ['👤', 'पहचानो', 'मुझे पहचानो']];
-  const el = h('div', {}, h('h1', {}, 'Jarvis'), hero,
+  // KALMEX स्क्रीन: सिर्फ़ बादल, बाकी बटन और लिखाई नहीं
+  const kal = s.settings.avatar === 'kalmex';
+  const el = kal ? h('div', {}, h('h1', {}, ''), hero) : h('div', {}, h('h1', {}, 'Jarvis'), hero,
     h('div', {class: 'status', id: 'status'}, statusText),
     h('div', {class: 'hint'}, 'दबाओ और बोलो'),
     h('button', {class: 'talk', onclick: () => A.tapMic()}, '🎤', h('small', {}, 'बोलो')),

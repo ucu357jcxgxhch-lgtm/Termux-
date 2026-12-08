@@ -31,10 +31,8 @@ function kalmexCanvas() {
     {k: 'cloud', t: ['Coming soon']},
     {k: 'cloud', t: ['I am here, Ruben.']},
     {k: 'cloud', t: ['Coming soon']},
-    {k: 'cloud', t: ['Follow to get the', 'free version'], sub: KALMEX_HANDLE},
-    {k: 'icon', sub: KALMEX_HANDLE}
   ];
-  const SCENE_MS = 6000;
+  const SCENE_MS = 6000;   // Instagram वाले दृश्य होम पर नहीं दिखाते
   const start = performance.now();
   let W = 0, H = 0, wait = 0;
 
