@@ -78,6 +78,25 @@ class JarvisAccess : AccessibilityService() {
         return false
     }
 
+    // विवरण (contentDescription) में लिखे नाम वाला बटन दबाओ (जैसे "Search")
+    fun clickDesc(desc: String): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val n = findFirst(root) { it.contentDescription?.toString()?.contains(desc, true) == true } ?: return false
+        var cur: AccessibilityNodeInfo? = n
+        while (cur != null) {
+            if (cur.isClickable) return cur.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            cur = cur.parent
+        }
+        return false
+    }
+
+    // लिखने वाली जगह पर Enter (खोज शुरू करने के लिए), Android 11 और उससे नए पर
+    fun pressEnter(): Boolean {
+        if (Build.VERSION.SDK_INT < 30) return false
+        val f = focusedEditable() ?: return false
+        return f.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
+    }
+
     private fun focusedEditable(): AccessibilityNodeInfo? {
         val root = rootInActiveWindow ?: return null
         val f = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)

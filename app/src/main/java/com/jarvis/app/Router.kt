@@ -255,6 +255,31 @@ class Router(private val s: JarvisService) {
 
             has(cmd, "चेहरा") && has(cmd, "सीख") -> runAct(Act.LEARN_FACE)
 
+            has(cmd, "ऑर्डर पक्का", "ऑर्डर कन्फर्म", "order confirm") -> AppActions.confirmOrder(s)
+
+            has(cmd, "फ्लिपकार्ट", "flipkart") && has(cmd, "ऑर्डर", "order", "मंगाओ", "खरीद", "कार्ट") ->
+                AppActions.flipkartCart(
+                    ctx, s,
+                    stripWords(cmd, listOf("फ्लिपकार्ट", "flipkart", "पर", "पे", "से", "ऑर्डर", "order", "करो", "कर", "दो", "बुक", "मंगाओ", "खरीद", "कार्ट", "में", "डालो", "डाल", "को", "book"))
+                )
+
+            has(cmd, "इंस्टाग्राम", "इंस्टा", "instagram") && has(cmd, "सर्च", "खोज", "search") ->
+                AppActions.instaSearch(
+                    ctx, s,
+                    stripWords(cmd, listOf("इंस्टाग्राम", "इंस्टा", "instagram", "पर", "पे", "सर्च", "खोजो", "खोज", "search", "करो", "करके", "कर", "दो", "को"))
+                )
+
+            has(cmd, "यूट्यूब", "youtube") && has(cmd, "गाना", "गाने", "वीडियो", "चलाओ", "प्ले", "लगाओ") &&
+                !has(cmd, "खोलो", "खोल दो") ->
+                AppActions.ytPlay(
+                    ctx, s,
+                    stripWords(cmd, listOf("यूट्यूब", "youtube", "पर", "पे", "गाना", "गाने", "वीडियो", "चलाओ", "चला", "प्ले", "play", "लगाओ", "लगा", "करो", "दो", "को", "का", "की"))
+                )
+
+            has(cmd, "फेसबुक", "facebook") && has(cmd, "ऊपर") -> scroll(false)
+
+            has(cmd, "फेसबुक", "facebook") && has(cmd, "नीचे") -> scroll(true)
+
             has(cmd, "लिखो", "टाइप करो", "type") -> typeWrite(raw)
 
             has(cmd, "मिटाओ", "साफ करो") && has(cmd, "लिखा", "टेक्स्ट", "लिखाई", "सब") -> clearWrite()
