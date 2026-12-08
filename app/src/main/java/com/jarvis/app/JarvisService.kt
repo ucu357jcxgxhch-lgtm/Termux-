@@ -65,6 +65,11 @@ class JarvisService : Service() {
     private var lastUse = 0L
     @Volatile private var geminiOffUntil = 0L   // Gemini फेल हुआ तो कुछ देर न आज़माओ, वरना हर बात पर इंतज़ार
     @Volatile private var groqBadKey = ""     // जिस चाबी पर Groq ने 401 दिया, उसे दोबारा न भेजो
+    @Volatile private var lastFrameAt = 0L      // माइक से आख़िरी बार आवाज़ का टुकड़ा कब आया
+    @Volatile private var peakLevel = 0.0       // पिछली जाँच के बाद का सबसे ऊँचा आवाज़-स्तर
+    @Volatile private var reopenMic = false
+    private var deadTicks = 0
+    private var beatTicks = 0
     @Volatile private var wantLoad = false   // क्लाउड फेल हुआ: अगली बार के लिए ऑफ़लाइन मॉडल अभी खोलो
     @Volatile private var light = false       // हल्का मोड: भारी मॉडल नहीं खुले, आवाज़ Groq से लिखी जाती है
     private val pauseLock = Any()
@@ -198,6 +203,27 @@ class JarvisService : Service() {
             } catch (e: Exception) {
             }
             if (AppSettings.edgeLight) main.post { checkOverlay() }
+
+            // माइक सच में सुन रहा है या सिस्टम ने चुप कर दिया? (देर तक कुछ न बोलने पर कमांड न सुनने की वजह खोजने के लिए)
+            val sinceFrame = SystemClock.elapsedRealtime() - lastFrameAt
+            val peak = peakLevel
+            peakLevel = 0.0
+            if (!paused && lastFrameAt != 0L && sinceFrame > 90_000) {
+                JarvisBus.log("जाँच: माइक से आवाज़ आना रुक गया था, माइक दोबारा खोल रहा हूँ")
+                reopenMic = true
+            }
+            deadTicks = if (peak < 1.0) deadTicks + 1 else 0
+            if (!paused && deadTicks >= 3) {
+                deadTicks = 0
+                JarvisBus.log("जाँच: माइक 3 मिनट से बिल्कुल सन्नाटा दे रहा है (शायद सिस्टम ने चुप किया), दोबारा खोल रहा हूँ")
+                reopenMic = true
+            }
+            beatTicks++
+            if (beatTicks >= 10) {
+                beatTicks = 0
+                JarvisBus.log("जाँच: ज़िंदा हूँ, माइक का स्तर %.0f, मेमोरी %s, %s".format(Locale.US, peak, memText(), timeText()))
+            }
+
             val t = audioThread
             if (!paused && (t == null || !t.isAlive)) {
                 JarvisBus.log("जाँच: सुनने वाला थ्रेड रुका था, दोबारा शुरू किया")
@@ -653,6 +679,14 @@ class JarvisService : Service() {
                 }
             }
 
+            if (reopenMic) {
+                reopenMic = false
+                try { rec.stop() } catch (e: Exception) {}
+                try { rec.release() } catch (e: Exception) {}
+                rec = null
+                continue
+            }
+
             val n = rec.read(frame, 0, FRAME)
             if (n <= 0) {
                 // माइक अटका तो फिर से खोलो (बंद नहीं रहने देते)
@@ -664,6 +698,9 @@ class JarvisService : Service() {
             }
 
             val now = SystemClock.elapsedRealtime()
+            lastFrameAt = now
+            val lv0 = AudioUtil.rms(frame, n)
+            if (lv0 > peakLevel) peakLevel = lv0
 
             // भारी मॉडल सिर्फ़ ज़रूरत भर मेमोरी में रहे: कुछ देर बात न हो या दूसरा ऐप खुले तो खाली करो
             if (loaded && !inSpeech && (unloadNow || now - lastUse > IDLE_UNLOAD_MS)) {
@@ -850,6 +887,7 @@ class JarvisService : Service() {
 
     private fun process(samples: ShortArray, gJson: String, fJson: String, frames: Int) {
         if (paused) return
+        val t0 = SystemClock.elapsedRealtime()
         val spk = spkVector(fJson)
 
         // 1. आवाज़ सीखना
@@ -951,7 +989,7 @@ class JarvisService : Service() {
         if (low.length < 2 || HALLUCINATIONS.any { low == it || low == "$it." }) return
 
         if (!wakeOk(finalText)) return
-        JarvisBus.log("तुम: $finalText")
+        JarvisBus.log("तुम: $finalText  (समझने में %.1f सेकंड)".format(Locale.US, (SystemClock.elapsedRealtime() - t0) / 1000.0))
         main.post { router?.handleText(finalText) }
     }
 
