@@ -23,6 +23,7 @@
         <package android:name="com.google.android.youtube" />
         <package android:name="com.instagram.android" />
         <package android:name="com.facebook.katana" />
+        <package android:name="com.flipkart.android" />
         <package android:name="com.facebook.lite" />
         <package android:name="com.whatsapp" />
         <intent>
