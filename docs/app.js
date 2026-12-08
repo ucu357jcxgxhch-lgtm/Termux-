@@ -135,7 +135,8 @@ function orbCanvas() {
 function pageHome() {
   const s = st(), photo = A.getPhoto();
   const hero = h('div', {class: 'hero'});
-  if (s.settings.avatar === 'girl') hero.append(h('img', {src: 'girl_full.png'}), orbCanvas());
+  if (s.settings.avatar === 'kalmex' && typeof kalmexCanvas === 'function') hero.append(kalmexCanvas());
+  else if (s.settings.avatar === 'girl') hero.append(h('img', {src: 'girl_full.png'}), orbCanvas());
   else if (photo && s.settings.avatar === 'photo') hero.append(h('img', {src: photo}));
   else hero.append(orbCanvas());
   const quick = [['▶️', 'यूट्यूब', 'यूट्यूब खोलो'], ['📸', 'इंस्टाग्राम', 'इंस्टाग्राम खोलो'], ['🛍️', 'प्ले स्टोर', 'प्ले स्टोर खोलो'],
@@ -277,6 +278,7 @@ function pageSub(name) {
     const ph = !!A.getPhoto();
     add(h('div', {class: 'card'}, row('👧', 'लड़की वाली फ़ोटो', 'होम पर यही दिखेगी', c.avatar === 'girl' ? pill('चुना ✓', true) : h('span', {class: 'pill'}, 'चुनो'), () => { A.setStr('avatar', 'girl'); render(); }),
       row('🔵', 'गोला', 'घूमता गोला दिखाओ', c.avatar === 'orb' ? pill('चुना ✓', true) : h('span', {class: 'pill'}, 'चुनो'), () => { A.setStr('avatar', 'orb'); render(); }),
+      row('🌌', 'KALMEX स्क्रीन', 'कणों वाला 3D AI ऑब्जेक्ट', c.avatar === 'kalmex' ? pill('चुना ✓', true) : h('span', {class: 'pill'}, 'चुनो'), () => { A.setStr('avatar', 'kalmex'); render(); }),
       row('🖼️', 'मेरी फ़ोटो', ph ? 'फ़ोटो लगी है' : 'पहले फ़ोटो चुनो', c.avatar !== 'orb' && ph ? pill('चुना ✓', true) : h('span', {class: 'pill'}, 'चुनो'), () => { if (ph) { A.setStr('avatar', 'photo'); render(); } else A.pickPhoto(); })),
       h('button', {class: 'btn main', onclick: () => { A.pickPhoto(); A.setStr('avatar', 'photo'); }}, '📷 गैलरी से फ़ोटो चुनो'),
       ph ? h('button', {class: 'btn warn', onclick: () => { A.clearPhoto(); A.setStr('avatar', 'orb'); render(); }}, 'फ़ोटो हटाओ') : null,
