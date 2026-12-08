@@ -135,10 +135,18 @@ function orbCanvas() {
 function pageHome() {
   const s = st(), photo = A.getPhoto();
   const hero = h('div', {class: 'hero'});
-  if (s.settings.avatar === 'kalmex' && typeof kalmexCanvas === 'function') hero.append(kalmexCanvas());
-  else if (s.settings.avatar === 'girl') hero.append(h('img', {src: 'girl_full.png'}), orbCanvas());
-  else if (photo && s.settings.avatar === 'photo') hero.append(h('img', {src: photo}));
-  else hero.append(orbCanvas());
+  if (s.settings.avatar === 'kalmex' && typeof kalmexCanvas === 'function') {
+    // पूरी स्क्रीन का बैकग्राउंड: पेज के पीछे, बाकी बटन ऊपर रहते हैं
+    document.body.classList.add('kalmex-on');
+    if (!document.getElementById('kalmex-bg')) { const k = kalmexCanvas(); k.id = 'kalmex-bg'; document.body.prepend(k); }
+    hero.append(h('div', {class: 'kalmex-space'}));
+  } else {
+    document.body.classList.remove('kalmex-on');
+    const old = document.getElementById('kalmex-bg'); if (old) old.remove();
+    if (s.settings.avatar === 'girl') hero.append(h('img', {src: 'girl_full.png'}), orbCanvas());
+    else if (photo && s.settings.avatar === 'photo') hero.append(h('img', {src: photo}));
+    else hero.append(orbCanvas());
+  }
   const quick = [['▶️', 'यूट्यूब', 'यूट्यूब खोलो'], ['📸', 'इंस्टाग्राम', 'इंस्टाग्राम खोलो'], ['🛍️', 'प्ले स्टोर', 'प्ले स्टोर खोलो'],
     ['📷', 'फोटो', 'फोटो खींचो'], ['🕒', 'समय', 'समय बताओ'], ['👤', 'पहचानो', 'मुझे पहचानो']];
   const el = h('div', {}, h('h1', {}, 'Jarvis'), hero,

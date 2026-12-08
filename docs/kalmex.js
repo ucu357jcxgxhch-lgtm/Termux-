@@ -1,38 +1,48 @@
-// KALMEX: गहरे नीले अंतरिक्ष में कणों से बना 3D AI ऑब्जेक्ट, गोल्डन रिंग और छोटे दृश्य।
-// सिर्फ़ कैनवस 2D से बना है (हर फ़ोन पर हल्का चले)। इसे होम पर "KALMEX स्क्रीन" चुनने पर दिखाता है।
-const KALMEX_HANDLE = '@your_username';   // यहाँ अपना Instagram username लिखिए
+// KALMEX: पूरी स्क्रीन पर गहरे नीले अंतरिक्ष में कणों का अनियमित 3D बादल, पतला सुनहरा घेरा और छोटे दृश्य।
+// सिर्फ़ 2D कैनवस, इसलिए हल्का चलता है। होम पर "KALMEX स्क्रीन" चुनने पर पूरी स्क्रीन पर दिखता है।
+const KALMEX_HANDLE = '@REZNIKOV_ENGINEERING';   // अपना Instagram username यहाँ रखिए
 
 function kalmexCanvas() {
   const wrap = h('div', {class: 'kalmex'});
   const c = h('canvas', {class: 'kalmexc'});
   wrap.append(c);
   const g = c.getContext('2d');
-  const N = 700, pts = [], stars = [];
+
+  // कण: बादल के अंदर बिखरे हुए, अनियमित घनत्व
+  const N = 1400, pts = [];
+  const PAL = [
+    [255, 205, 120], [246, 226, 178], [70, 220, 255], [40, 190, 230], [240, 245, 255], [170, 178, 190]
+  ];
   for (let i = 0; i < N; i++) {
     const y = 1 - (i / (N - 1)) * 2, r = Math.sqrt(1 - y * y), t = Math.PI * (3 - Math.sqrt(5)) * i;
-    pts.push({x: Math.cos(t) * r, y, z: Math.sin(t) * r, gold: i % 3 === 0, j: Math.random() * 6.28,
-      vx: 0, vy: 0, vz: 0});
+    const k = Math.random();
+    pts.push({
+      x: Math.cos(t) * r, y, z: Math.sin(t) * r,
+      j: Math.random() * 6.28, dens: 0.35 + 0.65 * Math.random(),
+      col: PAL[Math.floor(k * k * PAL.length) % PAL.length]
+    });
   }
-  for (let i = 0; i < 120; i++) stars.push({x: Math.random(), y: Math.random(), s: Math.random() * 1.6 + 0.3, p: Math.random() * 6.28});
+  const stars = [];
+  for (let i = 0; i < 140; i++) stars.push({x: Math.random(), y: Math.random(), s: Math.random() * 1.4 + 0.25, p: Math.random() * 6.28});
   const ring = [];
-  for (let i = 0; i < 160; i++) ring.push({a: Math.random() * 6.28, d: 0.9 + Math.random() * 0.08, s: Math.random() * 1.5 + 0.5});
+  for (let i = 0; i < 180; i++) ring.push({a: Math.random() * 6.28, d: 1.0 + Math.random() * 0.12, s: Math.random() * 1.4 + 0.4});
 
-  // कदम: 0 इकट्ठा होना, 1 घूमना, 2 धुआँ बनकर फैलना, 3 दोबारा इकट्ठा होना
+  // दृश्य: 0 Coming soon, 1 I am here Ruben, 2 Coming soon, 3 Follow..., 4 इंस्टा आइकन
   const SCENES = [
-    {t: 'Coming soon', k: 'big'},
-    {t: 'I am here, Ruben.', k: 'big'},
-    {t: 'Follow to get the free version', k: 'small', sub: KALMEX_HANDLE},
-    {t: 'insta', k: 'icon', sub: KALMEX_HANDLE}
+    {k: 'cloud', t: ['Coming soon']},
+    {k: 'cloud', t: ['I am here, Ruben.']},
+    {k: 'cloud', t: ['Coming soon']},
+    {k: 'cloud', t: ['Follow to get the', 'free version'], sub: KALMEX_HANDLE},
+    {k: 'icon', sub: KALMEX_HANDLE}
   ];
   const SCENE_MS = 6000;
   const start = performance.now();
-  let W = 0, H = 0, DPR = 1, wait = 0;
+  let W = 0, H = 0, wait = 0;
 
   function fit() {
-    const r = wrap.getBoundingClientRect();
-    W = Math.max(200, r.width || 360);
-    H = Math.max(300, r.height || Math.round(W * 1.4));
-    DPR = Math.min(2, window.devicePixelRatio || 1);
+    W = window.innerWidth || 360;
+    H = window.innerHeight || 700;
+    const DPR = Math.min(2, window.devicePixelRatio || 1);
     c.width = Math.round(W * DPR); c.height = Math.round(H * DPR);
     c.style.width = W + 'px'; c.style.height = H + 'px';
     g.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -59,88 +69,83 @@ function kalmexCanvas() {
   function frame(now) {
     if (!c.isConnected) { if (++wait > 300) return; requestAnimationFrame(frame); return; }
     wait = 0;
-    if (c.width === 0 || W !== c.clientWidth) fit();
-    const tt = (now - start) / 1000;
-    const si = Math.floor((now - start) / SCENE_MS) % SCENES.length;
+    const el = (now - start);
+    const tt = el / 1000;
+    const si = Math.floor(el / SCENE_MS) % SCENES.length;
     const scene = SCENES[si];
-    const ph = ((now - start) % SCENE_MS) / SCENE_MS;               // 0..1 इस दृश्य में
-    // धुएँ वाला चरण: दृश्य के बीच में कण फैलते हैं, किनारे पर वापस आते हैं
-    const spread = Math.max(0, Math.sin(ph * Math.PI)) * (ph > 0.25 && ph < 0.75 ? 1 : 0.35);
-    const cx = W / 2, cy = H * 0.42, R = Math.min(W, H) * 0.27;
-    const rot = tt * 0.45;
+    const ph = (el % SCENE_MS) / SCENE_MS;
+    // बादल का फैलना और सिमटना (धुआँ)
+    const spread = 0.5 + 0.5 * Math.sin(tt * 0.7);
+    const cx = W / 2, cy = H * 0.40, R = Math.min(W, H) * 0.30;
+    const rot = tt * 0.35;
 
-    // पृष्ठभूमि: गहरा नेवी और सितारे
+    // पृष्ठभूमि: गहरा नेवी-काला और सितारे
     g.fillStyle = '#020B18'; g.fillRect(0, 0, W, H);
     for (const s of stars) {
-      const a = 0.35 + 0.35 * Math.sin(tt * 1.3 + s.p);
-      g.fillStyle = 'rgba(180,215,255,' + a.toFixed(2) + ')';
+      const a = 0.3 + 0.4 * Math.sin(tt * 1.3 + s.p);
+      g.fillStyle = 'rgba(190,220,255,' + a.toFixed(2) + ')';
       g.beginPath(); g.arc(s.x * W, s.y * H, s.s, 0, 6.283); g.fill();
     }
 
-    if (scene.k === 'icon') {
-      // आख़िरी दृश्य: स्क्रीन धीरे काली, बीच में इंस्टा आइकन
-      const fade = Math.min(1, ph * 3);
-      g.globalAlpha = 0.2 * (1 - fade);
-    }
-
-    if (scene.k !== 'icon' || Math.floor(now / 1000) % 1 === 0) {
-      // AI ऑब्जेक्ट: कण
-      const cosR = Math.cos(rot), sinR = Math.sin(rot), tilt = 0.35, cosT = Math.cos(tilt), sinT = Math.sin(tilt);
-      const pulse = 1 + 0.06 * Math.sin(tt * 1.7);
+    if (scene.k === 'cloud') {
+      const cosR = Math.cos(rot), sinR = Math.sin(rot), tilt = 0.3, cosT = Math.cos(tilt), sinT = Math.sin(tilt);
+      // बादल के बीच की नरम चमक (सुनहरी और नीली, दोनों)
+      const gl = g.createRadialGradient(cx, cy, R * 0.05, cx, cy, R * 1.5);
+      gl.addColorStop(0, 'rgba(120,150,170,0.18)'); gl.addColorStop(0.6, 'rgba(60,120,160,0.08)'); gl.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gl; g.fillRect(0, 0, W, H);
       for (const p of pts) {
-        const wob = 1 + 0.12 * Math.sin(tt * 1.1 + p.j) * (1 - spread * 0.5) + spread * (Math.sin(p.j * 3 + tt) * 0.8);
-        let x = p.x * wob, y = p.y * wob, z = p.z * wob;
-        // धुआँ: बाहर की ओर बिखरना
-        const off = spread * 0.55 * (0.5 + 0.5 * Math.sin(p.j * 7));
-        x += p.x * off; y += p.y * off + 0.05 * spread * Math.sin(p.j * 5 + tt); z += p.z * off;
+        // अनियमित आकार: हर कण अपने ढंग से हिलता है
+        const wob = 1 + 0.18 * Math.sin(tt * 0.9 + p.j) + 0.1 * Math.sin(tt * 1.7 + p.j * 3);
+        const off = spread * 0.45 * (0.5 + 0.5 * Math.sin(p.j * 5 + tt * 0.5));
+        const k = wob + off;
+        let x = p.x * k, y = p.y * k + 0.06 * Math.sin(p.j + tt * 0.6), z = p.z * k;
         const x1 = x * cosR + z * sinR, z1 = -x * sinR + z * cosR;
         const y2 = y * cosT - z1 * sinT, z2 = y * sinT + z1 * cosT;
-        const f = 1 / (1 + z2 * 0.25);
-        const sx = cx + x1 * R * pulse * f, sy = cy + y2 * R * pulse * f;
-        const bright = 0.55 + 0.45 * (z2 + 1) / 2;
-        const col = p.gold ? '255,200,110' : '60,200,255';
-        g.fillStyle = 'rgba(' + col + ',' + (bright * 0.9).toFixed(2) + ')';
-        g.beginPath(); g.arc(sx, sy, (p.gold ? 1.5 : 1.2) * f, 0, 6.283); g.fill();
+        const f = 1 / (1 + z2 * 0.3);
+        const sx = cx + x1 * R * f, sy = cy + y2 * R * f * 0.92;
+        const bright = (0.35 + 0.65 * (z2 + 1) / 2) * p.dens;
+        const sz = (0.9 + 0.6 * p.dens) * f;
+        g.fillStyle = 'rgba(' + p.col[0] + ',' + p.col[1] + ',' + p.col[2] + ',' + bright.toFixed(2) + ')';
+        g.beginPath(); g.arc(sx, sy, sz, 0, 6.283); g.fill();
       }
-      // सुनहरी और नीली चमक, दोनों तरफ़
-      const glowG = g.createRadialGradient(cx - R * 0.5, cy, R * 0.1, cx, cy, R * 1.4);
-      glowG.addColorStop(0, 'rgba(255,190,90,0.14)'); glowG.addColorStop(1, 'rgba(255,190,90,0)');
-      g.fillStyle = glowG; g.fillRect(0, 0, W, H);
-      const glowB = g.createRadialGradient(cx + R * 0.5, cy, R * 0.1, cx, cy, R * 1.4);
-      glowB.addColorStop(0, 'rgba(40,180,255,0.16)'); glowB.addColorStop(1, 'rgba(40,180,255,0)');
-      g.fillStyle = glowB; g.fillRect(0, 0, W, H);
-
-      // गोल्डन रिंग और उसके कण
-      g.strokeStyle = 'rgba(255,205,120,0.55)'; g.lineWidth = 1;
-      g.beginPath(); g.ellipse(cx, cy, R * 1.6, R * 1.6 * 0.32, tt * 0.1, 0, 6.283); g.stroke();
+      // पतला सुनहरा-धूसर घेरा
+      g.strokeStyle = 'rgba(214,190,140,0.35)'; g.lineWidth = 1;
+      g.beginPath(); g.ellipse(cx, cy, R * 1.55, R * 1.55 * 0.5, tt * 0.05, 0, 6.283); g.stroke();
       for (const r of ring) {
-        const a = r.a + tt * 0.25;
-        const rx = cx + Math.cos(a) * R * 1.6 * r.d, ry = cy + Math.sin(a) * R * 1.6 * r.d * 0.32;
-        g.fillStyle = 'rgba(255,220,150,' + (0.4 + 0.4 * Math.sin(tt * 2 + r.a)).toFixed(2) + ')';
+        const a = r.a + tt * 0.15;
+        const rx = cx + Math.cos(a) * R * 1.55 * r.d, ry = cy + Math.sin(a) * R * 1.55 * r.d * 0.5;
+        g.fillStyle = 'rgba(255,220,150,' + (0.25 + 0.3 * Math.sin(tt * 1.5 + r.a)).toFixed(2) + ')';
         g.beginPath(); g.arc(rx, ry, r.s, 0, 6.283); g.fill();
       }
-    }
-    g.globalAlpha = 1;
 
-    // नीचे का लिखा हुआ
-    const ty = H * 0.82;
-    if (scene.k === 'big') {
-      text(scene.t, cx, ty, Math.max(22, W * 0.075), true, '#ffffff');
-    } else if (scene.k === 'small') {
-      text(scene.t, cx, ty - 10, Math.max(16, W * 0.05), true, '#ffffff');
-      text(scene.sub, cx, ty + 22, Math.max(14, W * 0.045), false, '#ffd77a');
+      // लिखा हुआ टेक्स्ट: नीचे के हिस्से में
+      const lines = scene.t;
+      const base = H * 0.70;
+      const fs = Math.max(22, Math.min(W * 0.075, 40));
+      const fade = Math.min(1, ph * 4) * Math.min(1, (1 - ph) * 4);
+      g.globalAlpha = Math.max(0.15, fade);
+      lines.forEach((ln, i) => text(ln, cx, base + i * (fs * 1.25), fs, true, '#ffffff'));
+      if (scene.sub) text(scene.sub, cx, base + lines.length * fs * 1.25 + 8, Math.max(14, fs * 0.6), false, '#ffd77a');
+      g.globalAlpha = 1;
     } else {
-      // आख़िरी दृश्य: आइकन बीच में
-      const ia = Math.min(1, ph * 2.5);
-      g.globalAlpha = ia;
-      instaIcon(cx, H * 0.42, R * 0.7);
-      text(scene.sub, cx, H * 0.42 + R * 0.7 + 34, Math.max(14, W * 0.045), false, '#ffffff');
+      // आख़िरी दृश्य: गहरा, हल्का बादल, बीच में इंस्टा आइकन और username
+      const fadeIn = Math.min(1, ph * 2.5);
+      g.globalAlpha = 0.25;
+      for (let i = 0; i < pts.length; i += 3) {
+        const p = pts[i];
+        g.fillStyle = 'rgba(180,200,220,0.25)';
+        g.beginPath(); g.arc(cx + p.x * R * 1.1, cy + p.y * R * 1.1, 1, 0, 6.283); g.fill();
+      }
+      g.globalAlpha = fadeIn;
+      instaIcon(cx, cy, R * 0.32);
+      text(scene.sub, cx, cy + R * 0.32 + 42, Math.max(16, W * 0.05), false, '#ffffff');
       g.globalAlpha = 1;
     }
     requestAnimationFrame(frame);
   }
 
-  window.addEventListener('resize', () => fit());
-  requestAnimationFrame((t) => { fit(); frame(t); });
+  window.addEventListener('resize', fit);
+  fit();
+  requestAnimationFrame(frame);
   return wrap;
 }
