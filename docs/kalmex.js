@@ -9,17 +9,16 @@ function kalmexCanvas() {
   const g = c.getContext('2d');
 
   // कण: बादल के अंदर बिखरे हुए, अनियमित घनत्व
-  const N = 1400, pts = [];
-  const PAL = [
-    [255, 205, 120], [246, 226, 178], [70, 220, 255], [40, 190, 230], [240, 245, 255], [170, 178, 190]
-  ];
+  const N = 2600, pts = [];
+  // रंग: ऊपर-बाएँ सुनहरा, नीचे-दाएँ सियान, बीच में मिला हुआ
+  const GOLD = [255, 200, 110], CHAMP = [246, 226, 178], CYAN = [60, 225, 255], BLUE = [30, 150, 230], SILVER = [225, 232, 240];
+  const mix = (a, b, u) => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u];
   for (let i = 0; i < N; i++) {
     const y = 1 - (i / (N - 1)) * 2, r = Math.sqrt(1 - y * y), t = Math.PI * (3 - Math.sqrt(5)) * i;
-    const k = Math.random();
     pts.push({
       x: Math.cos(t) * r, y, z: Math.sin(t) * r,
       j: Math.random() * 6.28, dens: 0.35 + 0.65 * Math.random(),
-      col: PAL[Math.floor(k * k * PAL.length) % PAL.length]
+      sparkle: Math.random() < 0.08
     });
   }
   const stars = [];
@@ -69,7 +68,7 @@ function kalmexCanvas() {
   function frame(now) {
     if (!c.isConnected) { if (++wait > 300) return; requestAnimationFrame(frame); return; }
     wait = 0;
-    const el = (now - start);
+    const el = Math.max(0, now - start);
     const tt = el / 1000;
     const si = Math.floor(el / SCENE_MS) % SCENES.length;
     const scene = SCENES[si];
@@ -105,7 +104,10 @@ function kalmexCanvas() {
         const sx = cx + x1 * R * f, sy = cy + y2 * R * f * 0.92;
         const bright = (0.35 + 0.65 * (z2 + 1) / 2) * p.dens;
         const sz = (0.9 + 0.6 * p.dens) * f;
-        g.fillStyle = 'rgba(' + p.col[0] + ',' + p.col[1] + ',' + p.col[2] + ',' + bright.toFixed(2) + ')';
+        const u = Math.max(0, Math.min(1, 0.5 + (x1 + y2) * 0.45));
+        let col = u < 0.5 ? mix(GOLD, CHAMP, u * 2) : mix(CYAN, BLUE, (u - 0.5) * 2);
+        if (p.sparkle) col = SILVER;
+        g.fillStyle = 'rgba(' + col[0].toFixed(0) + ',' + col[1].toFixed(0) + ',' + col[2].toFixed(0) + ',' + bright.toFixed(2) + ')';
         g.beginPath(); g.arc(sx, sy, sz, 0, 6.283); g.fill();
       }
       // पतला सुनहरा-धूसर घेरा
