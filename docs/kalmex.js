@@ -166,6 +166,47 @@ function kalmexCanvas() {
     text(value, x + 14, y + hh * 0.68, Math.min(24, hh * 0.38), '#ffffff', 600, 'left', 0);
   }
 
+  const AGENTS = [["core", ["agent_manager", "agent_registry", "agent_loader", "agent_executor", "agent_scheduler", "agent_router", "agent_orchestrator", "agent_lifecycle"]], ["master_agent", ["master_controller", "command_manager", "task_manager", "decision_engine", "task_delegator", "response_manager"]], ["personal_agent", ["personal_assistant", "daily_planner", "reminder_agent", "calendar_agent", "notification_agent", "personal_memory"]], ["research_agent", ["web_researcher", "information_finder", "fact_checker", "news_researcher", "document_researcher", "report_generator"]], ["coding_agent", ["python_agent", "android_agent", "web_developer_agent", "code_writer", "code_reviewer", "bug_fixer", "debugger", "tester", "code_optimizer"]], ["computer_agent", ["desktop_controller", "application_controller", "keyboard_controller", "mouse_controller", "window_manager", "screen_reader", "file_controller", "terminal_controller"]], ["vision_agent", ["image_analyzer", "object_detector", "face_detector", "camera_agent", "screen_analyzer", "video_analyzer"]], ["voice_agent", ["speech_recognition", "speech_generation", "voice_command", "wake_word", "speaker_recognition", "conversation_agent"]], ["internet_agent", ["web_browser", "web_search", "website_reader", "download_manager", "upload_manager", "network_monitor"]], ["media_agent", ["video_player", "video_editor", "audio_player", "music_manager", "image_editor", "media_converter"]], ["system_agent", ["cpu_monitor", "ram_monitor", "battery_monitor", "storage_manager", "process_manager", "application_manager", "system_optimizer"]], ["security_agent", ["permission_manager", "threat_detector", "privacy_guard", "access_controller", "activity_monitor", "security_auditor"]], ["automation_agent", ["workflow_agent", "task_automation", "app_automation", "file_automation", "scheduled_automation", "smart_home_agent"]], ["communication_agent", ["email_agent", "message_agent", "notification_agent", "contact_manager"]], ["database_agent", ["data_manager", "memory_manager", "history_manager", "knowledge_manager", "backup_agent"]], ["learning_agent", ["feedback_agent", "skill_learning", "behavior_analyzer", "performance_analyzer", "knowledge_updater"]], ["collaboration", ["agent_communication", "task_sharing", "agent_handoff", "team_manager", "result_merger"]], ["tools", ["browser_tools", "computer_tools", "python_tools", "file_tools", "api_tools", "system_tools"]], ["memory", ["short_term", "long_term", "shared_memory", "agent_memory"]], ["workflows", ["task_workflows", "multi_agent_workflows", "automation_workflows"]]];
+  const TOTAL_SUB = AGENTS.reduce((n, a) => n + a[1].length, 0);
+  const SHORT = {communication_agent: 'COMMS', collaboration: 'COLLAB', automation_agent: 'AUTOMATE', personal_agent: 'PERSONAL', research_agent: 'RESEARCH', computer_agent: 'COMPUTER', security_agent: 'SECURITY', database_agent: 'DATABASE', learning_agent: 'LEARNING', internet_agent: 'INTERNET', workflows: 'FLOWS'};
+  const label = k => SHORT[k] || k.replace(/_agent$/, '').toUpperCase();
+  const idxOf = k => Math.max(0, AGENTS.findIndex(a => a[0] === k));
+
+  function strip(x, y, w, hh, items) {
+    const gap = 8, n = items.length, pw = (w - gap * (n - 1)) / n;
+    items.forEach((it, i) => {
+      const px = x + i * (pw + gap);
+      g.fillStyle = 'rgba(8,28,48,0.55)'; g.fillRect(px, y, pw, hh);
+      g.strokeStyle = rgba(CYAN, 0.25); g.lineWidth = 1; g.strokeRect(px + 0.5, y + 0.5, pw - 1, hh - 1);
+      text(it[0], px + 8, y + hh * 0.3, 9.5, rgba(CYAN, 0.75), 600, 'left', 1);
+      text(it[1], px + 8, y + hh * 0.72, 13, '#ffffff', 600, 'left', 0);
+    });
+  }
+
+  function agentGrid(x0, y0, w, hh, t, active) {
+    const cols = 4, rows = Math.ceil(AGENTS.length / cols), gap = 6;
+    const cw = (w - gap * (cols - 1)) / cols;
+    const ch = Math.max(40, Math.min(66, (hh - gap * (rows - 1)) / rows));
+    AGENTS.forEach((a, i) => {
+      const x = x0 + (i % cols) * (cw + gap), y = y0 + Math.floor(i / cols) * (ch + gap);
+      const on = i === active;
+      g.fillStyle = on ? rgba(CYAN, 0.2) : 'rgba(8,28,48,0.55)'; g.fillRect(x, y, cw, ch);
+      g.strokeStyle = on ? rgba(GOLD, 0.95) : rgba(CYAN, 0.22); g.lineWidth = on ? 1.5 : 1;
+      g.strokeRect(x + 0.5, y + 0.5, cw - 1, ch - 1);
+      if (on) brackets(x, y, cw, ch, 8, rgba(GOLD, 1));
+      // नाम: चौड़ाई के हिसाब से छोटा-बड़ा
+      const nm = label(a[0]);
+      g.font = '600 10px system-ui,Roboto,sans-serif';
+      const fs = Math.max(7.5, Math.min(10.5, 10 * (cw - 14) / Math.max(1, g.measureText(nm).width)));
+      text(nm, x + cw / 2, y + ch * 0.34, fs, on ? rgba(GOLD, 1) : rgba(CYAN, 0.85), 600, 'center', 0.4);
+      text(String(a[1].length), x + cw / 2, y + ch * 0.7, Math.min(20, ch * 0.34), on ? rgba(GOLD, 1) : '#ffffff', 700, 'center', 0);
+      // जीवित बिंदु
+      const pu = 0.45 + 0.4 * Math.sin(t * 2.2 + i * 0.9);
+      g.fillStyle = rgba(on ? GOLD : CYAN, on ? 1 : pu); g.beginPath(); g.arc(x + cw - 7, y + 7, 2.2, 0, TAU); g.fill();
+    });
+    return ch * rows + gap * (rows - 1);
+  }
+
   function homeActive() {
     const b = document.querySelector('#bar [data-tab="home"]');
     return !b || b.classList.contains('on');
@@ -197,34 +238,48 @@ function kalmexCanvas() {
       g.beginPath(); g.arc(s.x * W, s.y * H, s.s, 0, TAU); g.fill();
     }
 
-    const cx = W / 2, cy = H * 0.36, R = Math.min(W * 0.36, H * 0.2);
+    const cx = W / 2, cy = H * 0.205, R = Math.min(W * 0.25, H * 0.108);
 
     // ऊपर की पट्टी
-    text('J.A.R.V.I.S', cx, H * 0.065, 16, rgba(CYAN, 0.9), 600, 'center', 6);
+    text('J.A.R.V.I.S', cx, H * 0.04, 15, rgba(CYAN, 0.9), 600, 'center', 6);
     let date = '';
     try { date = (typeof st === 'function' && st().date) || ''; } catch (e) {}
-    if (date) text(date, cx, H * 0.065 + 22, 12, 'rgba(200,220,235,0.6)', 400, 'center', 0.5);
+    if (date) text(date, cx, H * 0.04 + 20, 11.5, 'rgba(200,220,235,0.6)', 400, 'center', 0.5);
 
     reactor(cx, cy, R, t, en, md);
 
     // नाम और स्थिति
-    text('JARVIS', cx, cy + R * 1.45, Math.max(26, Math.min(W * 0.09, 40)), '#ffffff', 700, 'center', 8);
+    const ny = cy + R * 1.42;
+    text('JARVIS', cx, ny, Math.max(22, Math.min(W * 0.075, 32)), '#ffffff', 700, 'center', 7);
     const status = (typeof statusText === 'string' && statusText) || MODE_TEXT[md] || '';
-    text(status, cx, cy + R * 1.45 + 36, 15, rgba(GOLD, 0.95), 500, 'center', 0);
+    text(status, cx, ny + 28, 14, rgba(GOLD, 0.95), 500, 'center', 0);
 
-    // नीचे चार पैनल
-    const gap = 12, side = 20, pw = (W - side * 2 - gap) / 2;
-    const ph = Math.min(74, H * 0.085), y0 = H - ph * 2 - gap - Math.max(24, H * 0.04);
+    // समय, बैटरी, नेटवर्क की एक पट्टी
+    const side = 16, wAll = W - side * 2;
     const d = new Date();
-    let hr = d.getHours(), ap = hr >= 12 ? 'PM' : 'AM'; hr = hr % 12 || 12;
+    let hr = d.getHours(); const ap = hr >= 12 ? 'PM' : 'AM'; hr = hr % 12 || 12;
     const timeStr = hr + ':' + String(d.getMinutes()).padStart(2, '0') + ' ' + ap;
     const bat = batt ? Math.round(batt.level * 100) + '%' + (batt.charging ? ' ⚡' : '') : '—';
     const con = navigator.connection && navigator.connection.effectiveType ? ' ' + navigator.connection.effectiveType.toUpperCase() : '';
     const net = (navigator.onLine ? 'ऑनलाइन' : 'ऑफ़लाइन') + con;
-    panel(side, y0, pw, ph, 'समय', timeStr, CYAN);
-    panel(side + pw + gap, y0, pw, ph, 'बैटरी', bat, GOLD);
-    panel(side, y0 + ph + gap, pw, ph, 'नेटवर्क', net, GOLD);
-    panel(side + pw + gap, y0 + ph + gap, pw, ph, 'मोड', MODE_TEXT[md] || md, CYAN);
+    const sy = ny + 48;
+    strip(side, sy, wAll, 36, [['समय', timeStr], ['बैटरी', bat], ['नेटवर्क', net]]);
+
+    // आधी स्क्रीन के नीचे: एजेंटों का पूरा नक्शा
+    const hy = sy + 36 + 24;
+    // कौन-सा एजेंट अभी सक्रिय: सुनना/बोलना = voice, सोचना = master, खाली = घूमती रोशनी
+    const active = (md === 'LISTENING' || md === 'SPEAKING') ? idxOf('voice_agent')
+      : md === 'THINKING' ? idxOf('master_agent')
+      : Math.floor(t / 1.6) % AGENTS.length;
+    text('AGENTS', side, hy, 11, rgba(CYAN, 0.9), 700, 'left', 2);
+    text(AGENTS.length + ' GROUPS · ' + TOTAL_SUB + ' SUB-AGENTS', W - side, hy, 10, 'rgba(200,220,235,0.6)', 500, 'right', 0.5);
+    const gy = hy + 14, room = H - 34 - gy;
+    const used = agentGrid(side, gy, wAll, room, t, active);
+
+    // सक्रिय एजेंट के अंदर के छोटे एजेंट एक-एक करके
+    const ag = AGENTS[active], kids = ag[1];
+    const kid = kids[Math.floor(t / 1.2) % kids.length];
+    text('▸ ' + ag[0] + ' / ' + kid, cx, Math.min(H - 16, gy + used + 18), 11, rgba(GOLD, 0.9), 500, 'center', 0.3);
   }
 
   window.addEventListener('resize', fit);
