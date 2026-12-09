@@ -1,6 +1,8 @@
-// JARVIS HUD: पूरी स्क्रीन पर गोल रिएक्टर, घूमते छल्ले और नीचे चार पैनल (समय, बैटरी, नेटवर्क, मोड)।
-// सिर्फ़ 2D कैनवस, हल्का चलता है। फ़ंक्शन का नाम kalmexCanvas वही रखा है ताकि app.js में कुछ न बदलना पड़े।
-// इसी फ़ाइल में नीचे की पट्टी छिपाने का काम भी है: होम पर पट्टी छिपी रहती है, दो बार जल्दी छूने पर 6 सेकंड के लिए दिखती है।
+// JARVIS ऑफ़िस स्क्रीन
+// मालिक (JARVIS) मेज़ के पीछे कुर्सी पर बैठा है। 12 एजेंट अपनी-अपनी मेज़ और कुर्सी पर हैं।
+// फ़्लो: मालिक आपसे परमिशन माँगता है (हरा बटन दबाइए) → काम बाँटता है → एजेंट काम करते हैं → रिपोर्ट लौटती है।
+// सिर्फ़ 2D कैनवस। फ़ंक्शन का नाम kalmexCanvas वही है, इसलिए app.js में कुछ नहीं बदला।
+// नीचे की पट्टी होम पर छिपी रहती है; दो बार जल्दी छूने पर 6 सेकंड के लिए दिखती है।
 
 (function () {
   if (document.getElementById('kx-style')) return;
@@ -27,22 +29,32 @@ function kalmexCanvas() {
   const c = h('canvas', {class: 'kalmexc'});
   wrap.append(c);
   const g = c.getContext('2d');
-
-  const GOLD = [255, 200, 110], CYAN = [60, 225, 255], BLUE = [30, 150, 230], WHITE = [235, 248, 255];
-  const rgba = (col, a) => 'rgba(' + (col[0] | 0) + ',' + (col[1] | 0) + ',' + (col[2] | 0) + ',' + a.toFixed(3) + ')';
   const TAU = Math.PI * 2;
-  const MODE_TEXT = {IDLE: 'तैयार', LISTENING: 'सुन रहा हूँ', THINKING: 'सोच रहा हूँ', SPEAKING: 'बोल रहा हूँ'};
+  const CYAN = [60, 225, 255], GOLD = [255, 200, 110], GREEN = [46, 224, 106], DARK = [10, 22, 36];
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const rgba = (col, a) => 'rgba(' + (col[0] | 0) + ',' + (col[1] | 0) + ',' + (col[2] | 0) + ',' + clamp(a, 0, 1).toFixed(3) + ')';
+  const rgbOf = s => { const n = parseInt(s.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+  const TXT = {idle: 'सुन रहा हूँ', ask: 'परमिशन चाहिए: काम बाँटूँ?', assign: 'काम बाँट रहा हूँ...', work: 'सब अपना काम कर रहे हैं', report: 'रिपोर्ट आ रही है', done: 'सब काम पूरा ✓'};
+  const PH = {idle: 3, assign: 4.6, work: 6, report: 4.6, done: 2.6};
+  const AG = [
+    {name: 'आवाज़', col: '#3aa8ff', icon: 'wave', task: 'सुन रहा हूँ'},
+    {name: 'कोडिंग', col: '#2fd8ff', icon: 'code', task: 'कोड लिख रहा'},
+    {name: 'सुरक्षा', col: '#ff4a4a', icon: 'shield', task: 'जाँच कर रहा'},
+    {name: 'कैमरा', col: '#a46bff', icon: 'cam', task: 'फ़ोटो देख रहा'},
+    {name: 'मीडिया', col: '#ffc83c', icon: 'clap', task: 'मीडिया खोज रहा'},
+    {name: 'खोज', col: '#3a8cff', icon: 'lens', task: 'खोज रहा हूँ'},
+    {name: 'फ़ोन', col: '#2be06a', icon: 'phone', task: 'संदेश देख रहा'},
+    {name: 'ऑटो', col: '#ff8a2b', icon: 'gear', task: 'काम सेट कर रहा'},
+    {name: 'सिस्टम', col: '#9b7bff', icon: 'gear2', task: 'सिस्टम जाँच'},
+    {name: 'इंटरनेट', col: '#3aa8ff', icon: 'globe', task: 'वेब देख रहा'},
+    {name: 'आँकड़े', col: '#2be06a', icon: 'chart', task: 'आँकड़े जोड़ रहा'},
+    {name: 'टास्क', col: '#ffc83c', icon: 'clip', task: 'सूची बना रहा'}
+  ];
 
-  const stars = [];
-  for (let i = 0; i < 90; i++) stars.push({x: Math.random(), y: Math.random(), s: Math.random() * 1.3 + 0.3, p: Math.random() * TAU});
+  let W = 0, H = 0, dpr = 1, phase = 'idle', ps = performance.now() / 1000, btn = null;
+  let dateTxt = '';
+  try { dateTxt = new Date().toLocaleDateString('hi-IN', {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'}); } catch (e) {}
 
-  // बैटरी: ब्राउज़र/वेबव्यू देता हो तभी
-  let batt = null;
-  try {
-    if (navigator.getBattery) navigator.getBattery().then(b => { batt = b; }).catch(() => {});
-  } catch (e) {}
-
-  let W = 0, H = 0, dpr = 1, en = 0.2;
   function fit() {
     dpr = Math.min(window.devicePixelRatio || 1, 2);
     W = wrap.clientWidth || window.innerWidth;
@@ -51,168 +63,109 @@ function kalmexCanvas() {
     c.height = Math.round(H * dpr);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
-
-  function text(str, x, y, size, color, weight, align, spacing) {
-    g.font = (weight || 600) + ' ' + size + 'px system-ui,"Noto Sans Devanagari",Roboto,sans-serif';
-    g.textAlign = align || 'center';
-    g.textBaseline = 'middle';
-    g.fillStyle = color;
-    try { g.letterSpacing = (spacing || 0) + 'px'; } catch (e) {}
-    g.fillText(str, x, y);
-    try { g.letterSpacing = '0px'; } catch (e) {}
-  }
-
-  function arc(cx, cy, r, a0, a1, color, lw) {
-    g.strokeStyle = color; g.lineWidth = lw;
-    g.beginPath(); g.arc(cx, cy, r, a0, a1); g.stroke();
-  }
-
-  function brackets(x, y, w, hh, len, color) {
-    g.strokeStyle = color; g.lineWidth = 1.5;
-    g.beginPath();
-    g.moveTo(x, y + len); g.lineTo(x, y); g.lineTo(x + len, y);
-    g.moveTo(x + w - len, y); g.lineTo(x + w, y); g.lineTo(x + w, y + len);
-    g.moveTo(x + w, y + hh - len); g.lineTo(x + w, y + hh); g.lineTo(x + w - len, y + hh);
-    g.moveTo(x + len, y + hh); g.lineTo(x, y + hh); g.lineTo(x, y + hh - len);
-    g.stroke();
-  }
-
-  function reactor(cx, cy, R, t, e, mode) {
-    // हल्की चमक
-    const gl = g.createRadialGradient(cx, cy, R * 0.1, cx, cy, R * 1.6);
-    gl.addColorStop(0, rgba(CYAN, 0.16 + 0.16 * e));
-    gl.addColorStop(0.5, rgba(BLUE, 0.06 + 0.05 * e));
-    gl.addColorStop(1, rgba(BLUE, 0));
-    g.fillStyle = gl; g.beginPath(); g.arc(cx, cy, R * 1.6, 0, TAU); g.fill();
-
-    // बाहरी टिक वाला छल्ला
-    g.save(); g.translate(cx, cy); g.rotate(t * 0.12);
-    for (let i = 0; i < 72; i++) {
-      const a = (i / 72) * TAU, long = i % 6 === 0;
-      const r0 = R * 1.0, r1 = R * (long ? 1.1 : 1.05);
-      g.strokeStyle = long ? rgba(GOLD, 0.85) : rgba(CYAN, 0.45);
-      g.lineWidth = long ? 2 : 1;
-      g.beginPath(); g.moveTo(Math.cos(a) * r0, Math.sin(a) * r0); g.lineTo(Math.cos(a) * r1, Math.sin(a) * r1); g.stroke();
-    }
-    g.restore();
-    arc(cx, cy, R * 0.97, 0, TAU, rgba(CYAN, 0.25), 1);
-
-    // सुनहरे तीन चाप
-    const aA = t * 0.5;
-    for (let i = 0; i < 3; i++) {
-      const s0 = aA + (i / 3) * TAU;
-      arc(cx, cy, R * 0.88, s0, s0 + 1.15, rgba(GOLD, 0.9), 3.5);
-    }
-    // सियान पाँच चाप, उल्टी दिशा में
-    const aB = -t * 0.8;
-    for (let i = 0; i < 5; i++) {
-      const s0 = aB + (i / 5) * TAU;
-      arc(cx, cy, R * 0.76, s0, s0 + 0.62, rgba(CYAN, 0.9), 2.5);
-    }
-    // टूटी रेखा वाला छल्ला
-    g.save(); g.setLineDash([4, 7]);
-    arc(cx, cy, R * 0.64, t * 0.3, t * 0.3 + TAU, rgba(BLUE, 0.7), 1.5);
-    g.restore();
-
-    // रिएक्टर के दस खंड
-    for (let i = 0; i < 10; i++) {
-      const a0 = (i / 10) * TAU + 0.07 + t * 0.15;
-      const pulse = 0.55 + 0.35 * e * Math.sin(t * 4 + i);
-      arc(cx, cy, R * 0.5, a0, a0 + TAU / 10 - 0.14, rgba(CYAN, pulse), R * 0.09);
-    }
-
-    // छल्ले पर घूमते कण
-    for (let i = 0; i < 12; i++) {
-      const a = aB * 0.7 + (i / 12) * TAU;
-      g.fillStyle = rgba(WHITE, 0.7);
-      g.beginPath(); g.arc(cx + Math.cos(a) * R * 0.7, cy + Math.sin(a) * R * 0.7, 1.6, 0, TAU); g.fill();
-    }
-
-    // सुनते समय फैलती तरंग
-    if (mode === 'LISTENING' || mode === 'SPEAKING') {
-      for (let k = 0; k < 2; k++) {
-        const ph = ((t * 0.7) + k * 0.5) % 1;
-        arc(cx, cy, R * (0.3 + ph * 0.7), 0, TAU, rgba(CYAN, 0.45 * (1 - ph)), 2);
-      }
-    }
-
-    // बीच का चमकता केंद्र
-    const cr = R * 0.3 * (1 + 0.05 * Math.sin(t * 3) + 0.14 * e);
-    const core = g.createRadialGradient(cx, cy, 0, cx, cy, cr * 1.6);
-    core.addColorStop(0, rgba(WHITE, 1));
-    core.addColorStop(0.35, rgba(CYAN, 0.9));
-    core.addColorStop(1, rgba(CYAN, 0));
-    g.fillStyle = core; g.beginPath(); g.arc(cx, cy, cr * 1.6, 0, TAU); g.fill();
-
-    // केंद्र में घूमता त्रिकोण
-    g.save(); g.translate(cx, cy); g.rotate(-t * 0.6);
-    g.strokeStyle = rgba(GOLD, 0.95); g.lineWidth = 1.8;
-    g.beginPath();
-    for (let i = 0; i < 3; i++) {
-      const a = (i / 3) * TAU - Math.PI / 2;
-      g[i ? 'lineTo' : 'moveTo'](Math.cos(a) * R * 0.2, Math.sin(a) * R * 0.2);
-    }
-    g.closePath(); g.stroke();
-    g.restore();
-  }
-
-  function panel(x, y, w, hh, label, value, color) {
-    g.fillStyle = 'rgba(8,28,48,0.55)';
-    g.fillRect(x, y, w, hh);
-    g.strokeStyle = rgba(CYAN, 0.25); g.lineWidth = 1;
-    g.strokeRect(x + 0.5, y + 0.5, w - 1, hh - 1);
-    brackets(x, y, w, hh, 10, rgba(color, 0.9));
-    text(label, x + 14, y + hh * 0.3, 12, rgba(CYAN, 0.75), 600, 'left', 1.5);
-    text(value, x + 14, y + hh * 0.68, Math.min(24, hh * 0.38), '#ffffff', 600, 'left', 0);
-  }
-
-  const AGENTS = [["core", ["agent_manager", "agent_registry", "agent_loader", "agent_executor", "agent_scheduler", "agent_router", "agent_orchestrator", "agent_lifecycle"]], ["master_agent", ["master_controller", "command_manager", "task_manager", "decision_engine", "task_delegator", "response_manager"]], ["personal_agent", ["personal_assistant", "daily_planner", "reminder_agent", "calendar_agent", "notification_agent", "personal_memory"]], ["research_agent", ["web_researcher", "information_finder", "fact_checker", "news_researcher", "document_researcher", "report_generator"]], ["coding_agent", ["python_agent", "android_agent", "web_developer_agent", "code_writer", "code_reviewer", "bug_fixer", "debugger", "tester", "code_optimizer"]], ["computer_agent", ["desktop_controller", "application_controller", "keyboard_controller", "mouse_controller", "window_manager", "screen_reader", "file_controller", "terminal_controller"]], ["vision_agent", ["image_analyzer", "object_detector", "face_detector", "camera_agent", "screen_analyzer", "video_analyzer"]], ["voice_agent", ["speech_recognition", "speech_generation", "voice_command", "wake_word", "speaker_recognition", "conversation_agent"]], ["internet_agent", ["web_browser", "web_search", "website_reader", "download_manager", "upload_manager", "network_monitor"]], ["media_agent", ["video_player", "video_editor", "audio_player", "music_manager", "image_editor", "media_converter"]], ["system_agent", ["cpu_monitor", "ram_monitor", "battery_monitor", "storage_manager", "process_manager", "application_manager", "system_optimizer"]], ["security_agent", ["permission_manager", "threat_detector", "privacy_guard", "access_controller", "activity_monitor", "security_auditor"]], ["automation_agent", ["workflow_agent", "task_automation", "app_automation", "file_automation", "scheduled_automation", "smart_home_agent"]], ["communication_agent", ["email_agent", "message_agent", "notification_agent", "contact_manager"]], ["database_agent", ["data_manager", "memory_manager", "history_manager", "knowledge_manager", "backup_agent"]], ["learning_agent", ["feedback_agent", "skill_learning", "behavior_analyzer", "performance_analyzer", "knowledge_updater"]], ["collaboration", ["agent_communication", "task_sharing", "agent_handoff", "team_manager", "result_merger"]], ["tools", ["browser_tools", "computer_tools", "python_tools", "file_tools", "api_tools", "system_tools"]], ["memory", ["short_term", "long_term", "shared_memory", "agent_memory"]], ["workflows", ["task_workflows", "multi_agent_workflows", "automation_workflows"]]];
-  const TOTAL_SUB = AGENTS.reduce((n, a) => n + a[1].length, 0);
-  const SHORT = {communication_agent: 'COMMS', collaboration: 'COLLAB', automation_agent: 'AUTOMATE', personal_agent: 'PERSONAL', research_agent: 'RESEARCH', computer_agent: 'COMPUTER', security_agent: 'SECURITY', database_agent: 'DATABASE', learning_agent: 'LEARNING', internet_agent: 'INTERNET', workflows: 'FLOWS'};
-  const label = k => SHORT[k] || k.replace(/_agent$/, '').toUpperCase();
-  const idxOf = k => Math.max(0, AGENTS.findIndex(a => a[0] === k));
-
-  function strip(x, y, w, hh, items) {
-    const gap = 8, n = items.length, pw = (w - gap * (n - 1)) / n;
-    items.forEach((it, i) => {
-      const px = x + i * (pw + gap);
-      g.fillStyle = 'rgba(8,28,48,0.55)'; g.fillRect(px, y, pw, hh);
-      g.strokeStyle = rgba(CYAN, 0.25); g.lineWidth = 1; g.strokeRect(px + 0.5, y + 0.5, pw - 1, hh - 1);
-      text(it[0], px + 8, y + hh * 0.3, 9.5, rgba(CYAN, 0.75), 600, 'left', 1);
-      text(it[1], px + 8, y + hh * 0.72, 13, '#ffffff', 600, 'left', 0);
-    });
-  }
-
-  function agentGrid(x0, y0, w, hh, t, active) {
-    const cols = 4, rows = Math.ceil(AGENTS.length / cols), gap = 6;
-    const cw = (w - gap * (cols - 1)) / cols;
-    const ch = Math.max(40, Math.min(66, (hh - gap * (rows - 1)) / rows));
-    AGENTS.forEach((a, i) => {
-      const x = x0 + (i % cols) * (cw + gap), y = y0 + Math.floor(i / cols) * (ch + gap);
-      const on = i === active;
-      g.fillStyle = on ? rgba(CYAN, 0.2) : 'rgba(8,28,48,0.55)'; g.fillRect(x, y, cw, ch);
-      g.strokeStyle = on ? rgba(GOLD, 0.95) : rgba(CYAN, 0.22); g.lineWidth = on ? 1.5 : 1;
-      g.strokeRect(x + 0.5, y + 0.5, cw - 1, ch - 1);
-      if (on) brackets(x, y, cw, ch, 8, rgba(GOLD, 1));
-      // नाम: चौड़ाई के हिसाब से छोटा-बड़ा
-      const nm = label(a[0]);
-      g.font = '600 10px system-ui,Roboto,sans-serif';
-      const fs = Math.max(7.5, Math.min(10.5, 10 * (cw - 14) / Math.max(1, g.measureText(nm).width)));
-      text(nm, x + cw / 2, y + ch * 0.34, fs, on ? rgba(GOLD, 1) : rgba(CYAN, 0.85), 600, 'center', 0.4);
-      text(String(a[1].length), x + cw / 2, y + ch * 0.7, Math.min(20, ch * 0.34), on ? rgba(GOLD, 1) : '#ffffff', 700, 'center', 0);
-      // जीवित बिंदु
-      const pu = 0.45 + 0.4 * Math.sin(t * 2.2 + i * 0.9);
-      g.fillStyle = rgba(on ? GOLD : CYAN, on ? 1 : pu); g.beginPath(); g.arc(x + cw - 7, y + 7, 2.2, 0, TAU); g.fill();
-    });
-    return ch * rows + gap * (rows - 1);
-  }
-
+  function setPhase(p, t) { phase = p; ps = t; }
   function homeActive() {
     const b = document.querySelector('#bar [data-tab="home"]');
     return !b || b.classList.contains('on');
   }
 
-  function frame(now) {
+  // हाँ बटन: सिर्फ़ परमिशन वाले चरण में
+  document.addEventListener('click', e => {
+    if (phase !== 'ask' || !btn) return;
+    const r = c.getBoundingClientRect();
+    const x = e.clientX - r.left, y = e.clientY - r.top;
+    if (x >= btn.x && x <= btn.x + btn.w && y >= btn.y && y <= btn.y + btn.h) setPhase('assign', performance.now() / 1000);
+  });
+
+  function text(str, x, y, size, color, weight, align, sp) {
+    g.font = (weight || 600) + ' ' + size + 'px system-ui,"Noto Sans Devanagari",Roboto,sans-serif';
+    g.textAlign = align || 'center';
+    g.textBaseline = 'middle';
+    g.fillStyle = color;
+    try { g.letterSpacing = (sp || 0) + 'px'; } catch (e) {}
+    g.fillText(str, x, y);
+    try { g.letterSpacing = '0px'; } catch (e) {}
+  }
+  function rrect(x, y, w, hh, r) {
+    g.beginPath();
+    g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + hh, r); g.arcTo(x + w, y + hh, x, y + hh, r);
+    g.arcTo(x, y + hh, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+  }
+
+  function chair(x, y, s) {
+    g.fillStyle = '#243041';
+    rrect(x - 18 * s, y - 2 * s, 36 * s, 12 * s, 5 * s); g.fill();
+    rrect(x - 15 * s, y - 52 * s, 30 * s, 50 * s, 9 * s); g.fill();
+    g.strokeStyle = rgba(CYAN, 0.2); g.lineWidth = 1; g.stroke();
+  }
+  function desk(x, y, w, s) {
+    g.fillStyle = '#0c1826';
+    g.fillRect(x - w * 0.36, y + 9 * s, 4 * s, 22 * s); g.fillRect(x + w * 0.36 - 4 * s, y + 9 * s, 4 * s, 22 * s);
+    g.fillStyle = '#16283b';
+    rrect(x - w / 2, y, w, 9 * s, 3 * s); g.fill();
+    g.strokeStyle = rgba(CYAN, 0.55); g.lineWidth = 1; g.stroke();
+  }
+  function monitor(x, y, w, hh, col, prog, tt, active) {
+    g.fillStyle = '#0b1420'; rrect(x - 2, y - 2, w + 4, hh + 4, 4); g.fill();
+    const gr = g.createLinearGradient(0, y, 0, y + hh);
+    gr.addColorStop(0, rgba(col, 0.42)); gr.addColorStop(1, rgba(DARK, 1));
+    g.fillStyle = gr; g.fillRect(x, y, w, hh);
+    for (let i = 0; i < 4; i++) {
+      const k = active ? 0.35 + 0.55 * (0.5 + 0.5 * Math.sin(tt * (1.6 + i * 0.5) + i * 1.3)) : 0.5;
+      g.fillStyle = rgba(col, active ? 0.6 : 0.25);
+      g.fillRect(x + 4, y + 4 + i * 5, (w - 8) * k, 2);
+    }
+    g.fillStyle = rgba(col, 0.2); g.fillRect(x + 4, y + hh - 6, w - 8, 2);
+    g.fillStyle = rgba(col, 1); g.fillRect(x + 4, y + hh - 6, (w - 8) * clamp(prog, 0, 1), 2);
+  }
+  // बैठा हुआ रोबोट: x,y = मेज़ की ऊपरी सतह पर
+  function bot(x, y, s, col, typing, tt) {
+    g.strokeStyle = rgba(col, 0.9); g.lineWidth = 1.5 * s;
+    g.beginPath(); g.moveTo(x, y - 57 * s); g.lineTo(x, y - 63 * s); g.stroke();
+    g.fillStyle = rgba(col, 1); g.beginPath(); g.arc(x, y - 64 * s, 1.8 * s, 0, TAU); g.fill();
+    const bg = g.createLinearGradient(x - 11 * s, 0, x + 11 * s, 0);
+    bg.addColorStop(0, '#9aa7b8'); bg.addColorStop(0.5, '#f1f5fa'); bg.addColorStop(1, '#9aa7b8');
+    g.fillStyle = bg; rrect(x - 11 * s, y - 32 * s, 22 * s, 26 * s, 6 * s); g.fill();
+    g.fillStyle = rgba(col, 0.9); rrect(x - 4 * s, y - 26 * s, 8 * s, 6 * s, 2 * s); g.fill();
+    g.fillStyle = bg; rrect(x - 13 * s, y - 57 * s, 26 * s, 24 * s, 9 * s); g.fill();
+    g.fillStyle = '#0a1320'; rrect(x - 10 * s, y - 51 * s, 20 * s, 13 * s, 6 * s); g.fill();
+    const blink = Math.sin(tt * 1.3 + x) > 0.97 ? 0.15 : 1;
+    g.shadowColor = rgba(col, 1); g.shadowBlur = 8 * s;
+    g.fillStyle = rgba(col, 1);
+    for (const ex of [-5, 5]) { g.beginPath(); g.ellipse(x + ex * s, y - 45 * s, 2.6 * s, 2.6 * s * blink, 0, 0, TAU); g.fill(); }
+    g.shadowBlur = 0;
+    g.strokeStyle = '#c9d3df'; g.lineWidth = 4 * s; g.lineCap = 'round';
+    const b1 = typing ? Math.sin(tt * 14) * 2 * s : 0, b2 = typing ? -b1 : 0;
+    g.beginPath(); g.moveTo(x - 10 * s, y - 26 * s); g.lineTo(x - 13 * s, y - 14 * s); g.lineTo(x - 4 * s, y - 1 * s + b1); g.stroke();
+    g.beginPath(); g.moveTo(x + 10 * s, y - 26 * s); g.lineTo(x + 13 * s, y - 14 * s); g.lineTo(x + 4 * s, y - 1 * s + b2); g.stroke();
+  }
+  function icon(type, x, y, s, col) {
+    g.save(); g.translate(x, y); g.scale(s, s);
+    g.strokeStyle = rgba(col, 1); g.fillStyle = rgba(col, 1); g.lineWidth = 1.6; g.lineCap = 'round';
+    g.beginPath();
+    if (type === 'wave') { for (let i = -4; i <= 4; i++) { const hh = (4 - Math.abs(i)) * 2.2 + 1; g.moveTo(i * 2.2, -hh); g.lineTo(i * 2.2, hh); } g.stroke(); }
+    else if (type === 'code') { g.moveTo(-5, -4); g.lineTo(-9, 0); g.lineTo(-5, 4); g.moveTo(5, -4); g.lineTo(9, 0); g.lineTo(5, 4); g.moveTo(2, -6); g.lineTo(-2, 6); g.stroke(); }
+    else if (type === 'shield') { g.moveTo(0, -8); g.lineTo(7, -5); g.lineTo(6, 1); g.quadraticCurveTo(4, 6, 0, 8); g.quadraticCurveTo(-4, 6, -6, 1); g.lineTo(-7, -5); g.closePath(); g.stroke(); }
+    else if (type === 'cam') { g.rect(-8, -5, 16, 11); g.moveTo(3.5, 0.5); g.arc(0, 0.5, 3.5, 0, TAU); g.stroke(); }
+    else if (type === 'clap') { g.rect(-8, -2, 16, 10); g.moveTo(-8, -2); g.lineTo(8, -6); g.stroke(); }
+    else if (type === 'lens') { g.arc(-1.5, -1.5, 5.5, 0, TAU); g.moveTo(2.5, 2.5); g.lineTo(8, 8); g.stroke(); }
+    else if (type === 'phone') { g.rect(-5, -8, 10, 16); g.stroke(); }
+    else if (type === 'gear' || type === 'gear2') { g.arc(0, 0, 4, 0, TAU); for (let k = 0; k < 6; k++) { const a = k * TAU / 6; g.moveTo(Math.cos(a) * 4.5, Math.sin(a) * 4.5); g.lineTo(Math.cos(a) * 7.5, Math.sin(a) * 7.5); } g.stroke(); }
+    else if (type === 'globe') { g.arc(0, 0, 7, 0, TAU); g.moveTo(-7, 0); g.lineTo(7, 0); g.ellipse(0, 0, 3.2, 7, 0, 0, TAU); g.stroke(); }
+    else if (type === 'chart') { g.stroke(); for (let i = 0; i < 3; i++) g.fillRect(-7 + i * 5, 8 - (i + 1) * 5, 3.5, (i + 1) * 5); }
+    else if (type === 'clip') { g.rect(-6, -7, 12, 14); g.moveTo(-3, 0); g.lineTo(-1, 2); g.lineTo(3, -2); g.stroke(); }
+    g.restore();
+  }
+  function beam(a, b, p, col, alpha) {
+    const x = a[0] + (b[0] - a[0]) * p, y = a[1] + (b[1] - a[1]) * p;
+    const gr = g.createLinearGradient(a[0], a[1], x, y);
+    gr.addColorStop(0, rgba(col, 0)); gr.addColorStop(1, rgba(col, alpha));
+    g.strokeStyle = gr; g.lineWidth = 1.4;
+    g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(x, y); g.stroke();
+    g.fillStyle = rgba(col, 1); g.beginPath(); g.arc(x, y, 2.4, 0, TAU); g.fill();
+  }
+
+  function frame(ms) {
     if (!wrap.isConnected) { document.body.classList.remove('kx-nobar'); return; }
     requestAnimationFrame(frame);
     const home = homeActive();
@@ -221,65 +174,89 @@ function kalmexCanvas() {
     if (!home || document.hidden) return;
     if (!W || Math.abs(W - (wrap.clientWidth || W)) > 1) fit();
 
-    const t = now / 1000;
-    const md = (typeof mode === 'string' && mode) || 'IDLE';
-    const target = md === 'SPEAKING' ? 1 : md === 'LISTENING' ? 0.6 : md === 'THINKING' ? 0.4 : 0.15;
-    en += (target - en) * 0.05;
+    const t = ms / 1000;
+    let el = t - ps;
+    if (phase === 'idle' && el > PH.idle) { setPhase('ask', t); el = 0; }
+    else if (phase === 'assign' && el > PH.assign) { setPhase('work', t); el = 0; }
+    else if (phase === 'work' && el > PH.work) { setPhase('report', t); el = 0; }
+    else if (phase === 'report' && el > PH.report) { setPhase('done', t); el = 0; }
+    else if (phase === 'done' && el > PH.done) { setPhase('idle', t); el = 0; }
 
     g.clearRect(0, 0, W, H);
     g.fillStyle = '#020B18'; g.fillRect(0, 0, W, H);
 
-    // बहुत हल्की बिंदु-जाली
-    g.fillStyle = 'rgba(60,225,255,0.07)';
-    for (let x = 14; x < W; x += 28) for (let y = 14; y < H; y += 28) g.fillRect(x, y, 1.2, 1.2);
-    // तारे
-    for (const s of stars) {
-      g.fillStyle = 'rgba(210,235,255,' + (0.25 + 0.35 * Math.sin(t * 1.2 + s.p)).toFixed(2) + ')';
-      g.beginPath(); g.arc(s.x * W, s.y * H, s.s, 0, TAU); g.fill();
+    // फ़र्श की ग्रिड
+    const hz = H * 0.56;
+    g.strokeStyle = rgba(CYAN, 0.08); g.lineWidth = 1;
+    for (let i = -4; i <= 12; i++) { g.beginPath(); g.moveTo(W / 2, hz); g.lineTo(W * (i / 8), H); g.stroke(); }
+    for (let k = 1; k < 8; k++) { const y = hz + (H - hz) * Math.pow(k / 8, 1.6); g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+
+    text('J.A.R.V.I.S', W / 2, H * 0.022, 14, rgba(CYAN, 0.9), 600, 'center', 6);
+    if (dateTxt) text(dateTxt, W / 2, H * 0.022 + 16, 10.5, 'rgba(200,220,235,0.6)', 400, 'center', 0.5);
+
+    const cx = W / 2, my = H * 0.25, ms2 = 1.25;
+    const cols = 4, rowsY = [0.50, 0.665, 0.83];
+    const pos = AG.map((a, i) => [W * (0.125 + (i % cols) * 0.25), H * rowsY[Math.floor(i / cols)]]);
+    const from = [cx, my - 4];
+
+    // बीम: मालिक से एजेंट तक (काम), वापस (रिपोर्ट)
+    AG.forEach((a, i) => {
+      const to = [pos[i][0], pos[i][1] - 12], rgb = rgbOf(a.col);
+      if (phase === 'assign') {
+        const p = clamp((el - i * 0.22) / 0.8, 0, 1);
+        if (p > 0) beam(from, to, p, rgb, 0.9);
+      } else if (phase === 'work' || phase === 'done') {
+        beam(from, to, 1, rgb, 0.12);
+      } else if (phase === 'report') {
+        beam(from, to, 1, rgb, 0.12);
+        const p = clamp((el - i * 0.2) / 0.8, 0, 1);
+        if (p > 0) beam(to, from, p, GOLD, 0.85);
+      }
+    });
+
+    // एजेंट और उनकी मेज़ें
+    AG.forEach((a, i) => {
+      const sx = pos[i][0], sy = pos[i][1], rgb = rgbOf(a.col);
+      const prog = phase === 'work' ? clamp((el - 0.4 - i * 0.1) / (PH.work - 1.2), 0, 1)
+        : (phase === 'report' || phase === 'done') ? 1 : 0;
+      const working = phase === 'work' && prog < 1;
+      chair(sx - 4, sy + 4, 0.9);
+      bot(sx - 14, sy, 0.9, rgb, working, t);
+      desk(sx, sy, 86, 0.9);
+      monitor(sx + 14, sy - 28, 34, 24, rgb, prog, t, working);
+      icon(a.icon, sx - 14, sy - 78, 1, rgb);
+      text(a.name, sx, sy + 28, 11, rgba(CYAN, 0.9), 600, 'center', 0.4);
+      if (phase === 'assign' || phase === 'work') text(a.task, sx, sy + 42, 9.5, rgba(rgb, 0.95), 500, 'center', 0);
+    });
+
+    // मालिक: कुर्सी, मेज़ और कंप्यूटर
+    chair(cx - 6, my + 6, ms2);
+    bot(cx - 16, my, ms2, rgbOf('#3aa8ff'), false, t);
+    desk(cx, my, Math.min(W * 0.5, 190), 1);
+    monitor(cx + 22, my - 36, 46, 34, CYAN, phase === 'work' ? clamp(el / PH.work, 0, 1) : 0, t, phase === 'work');
+    text('JARVIS · मालिक', cx, my + 40, 10, rgba(CYAN, 0.8), 600, 'center', 0.6);
+
+    // मालिक का संदेश
+    const cnt = AG.filter((_, i) => phase === 'report' && el >= i * 0.2 + 0.8).length;
+    const bt = phase === 'report' ? 'रिपोर्ट: ' + cnt + '/' + AG.length : TXT[phase] || TXT.idle;
+    g.font = '600 13px system-ui,"Noto Sans Devanagari",Roboto,sans-serif';
+    const bw = Math.min(W - 24, g.measureText(bt).width + 28);
+    g.fillStyle = 'rgba(8,28,48,0.9)'; rrect(cx - bw / 2, my - 138, bw, 32, 16); g.fill();
+    g.strokeStyle = rgba(GOLD, 0.7); g.lineWidth = 1; g.stroke();
+    text(bt, cx, my - 122, 13, '#ffffff', 600, 'center', 0);
+
+    // परमिशन का हरा बटन
+    btn = null;
+    if (phase === 'ask') {
+      const bw2 = 200, bh = 42, bx = cx - bw2 / 2, by = H * 0.335;
+      const pulse = 0.5 + 0.5 * Math.sin(t * 4);
+      g.fillStyle = rgba(GREEN, 0.16 + 0.14 * pulse); rrect(bx, by, bw2, bh, bh / 2); g.fill();
+      g.strokeStyle = rgba(GREEN, 0.95); g.lineWidth = 1.5; g.stroke();
+      text('हाँ, काम बाँटो', cx, by + bh / 2, 15, '#eafff1', 700, 'center', 0);
+      btn = {x: bx, y: by, w: bw2, h: bh};
     }
 
-    const cx = W / 2, cy = H * 0.205, R = Math.min(W * 0.25, H * 0.108);
-
-    // ऊपर की पट्टी
-    text('J.A.R.V.I.S', cx, H * 0.04, 15, rgba(CYAN, 0.9), 600, 'center', 6);
-    let date = '';
-    try { date = (typeof st === 'function' && st().date) || ''; } catch (e) {}
-    if (date) text(date, cx, H * 0.04 + 20, 11.5, 'rgba(200,220,235,0.6)', 400, 'center', 0.5);
-
-    reactor(cx, cy, R, t, en, md);
-
-    // नाम और स्थिति
-    const ny = cy + R * 1.42;
-    text('JARVIS', cx, ny, Math.max(22, Math.min(W * 0.075, 32)), '#ffffff', 700, 'center', 7);
-    const status = (typeof statusText === 'string' && statusText) || MODE_TEXT[md] || '';
-    text(status, cx, ny + 28, 14, rgba(GOLD, 0.95), 500, 'center', 0);
-
-    // समय, बैटरी, नेटवर्क की एक पट्टी
-    const side = 16, wAll = W - side * 2;
-    const d = new Date();
-    let hr = d.getHours(); const ap = hr >= 12 ? 'PM' : 'AM'; hr = hr % 12 || 12;
-    const timeStr = hr + ':' + String(d.getMinutes()).padStart(2, '0') + ' ' + ap;
-    const bat = batt ? Math.round(batt.level * 100) + '%' + (batt.charging ? ' ⚡' : '') : '—';
-    const con = navigator.connection && navigator.connection.effectiveType ? ' ' + navigator.connection.effectiveType.toUpperCase() : '';
-    const net = (navigator.onLine ? 'ऑनलाइन' : 'ऑफ़लाइन') + con;
-    const sy = ny + 48;
-    strip(side, sy, wAll, 36, [['समय', timeStr], ['बैटरी', bat], ['नेटवर्क', net]]);
-
-    // आधी स्क्रीन के नीचे: एजेंटों का पूरा नक्शा
-    const hy = sy + 36 + 24;
-    // कौन-सा एजेंट अभी सक्रिय: सुनना/बोलना = voice, सोचना = master, खाली = घूमती रोशनी
-    const active = (md === 'LISTENING' || md === 'SPEAKING') ? idxOf('voice_agent')
-      : md === 'THINKING' ? idxOf('master_agent')
-      : Math.floor(t / 1.6) % AGENTS.length;
-    text('AGENTS', side, hy, 11, rgba(CYAN, 0.9), 700, 'left', 2);
-    text(AGENTS.length + ' GROUPS · ' + TOTAL_SUB + ' SUB-AGENTS', W - side, hy, 10, 'rgba(200,220,235,0.6)', 500, 'right', 0.5);
-    const gy = hy + 14, room = H - 34 - gy;
-    const used = agentGrid(side, gy, wAll, room, t, active);
-
-    // सक्रिय एजेंट के अंदर के छोटे एजेंट एक-एक करके
-    const ag = AGENTS[active], kids = ag[1];
-    const kid = kids[Math.floor(t / 1.2) % kids.length];
-    text('▸ ' + ag[0] + ' / ' + kid, cx, Math.min(H - 16, gy + used + 18), 11, rgba(GOLD, 0.9), 500, 'center', 0.3);
+    text('मालिक आपकी परमिशन के बाद ही काम बाँटता है', W / 2, H * 0.955, 10, 'rgba(200,220,235,0.5)', 400, 'center', 0.3);
   }
 
   window.addEventListener('resize', fit);
