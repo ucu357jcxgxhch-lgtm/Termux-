@@ -1,0 +1,30 @@
+name: Unzip JARVIS
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unzip all JARVIS zips into JARVIS folder
+        run: |
+          mkdir -p JARVIS
+          for z in JARVIS_*.zip; do
+            unzip -o "$z" -d JARVIS
+          done
+          rm -f JARVIS_*.zip
+          find JARVIS -type f | sort
+
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add -A
+          git commit -m "Add JARVIS project folder"
+          git push
