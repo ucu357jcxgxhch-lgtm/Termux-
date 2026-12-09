@@ -1,7 +1,6 @@
-// JARVIS ऑफ़िस स्क्रीन
-// मालिक (JARVIS) अपनी मेज़ पर है। बीच-दाएँ में "घर" है, जहाँ से काम बँटता और रिपोर्ट आती है।
-// 12 एजेंट अपनी मेज़ से चलकर घर जाते हैं, काम/रिपोर्ट लेते हैं, वापस मेज़ पर काम करते हैं।
-// बिना परमिशन के अपने-आप चलता है। सिर्फ़ 2D कैनवस। फ़ंक्शन का नाम kalmexCanvas वही है।
+// JARVIS ऑफ़िस: मालिक अपनी मेज़ पर है। बाईं तरफ़ मालिक का केबिन, दाईं तरफ़ "कागज़ कमरा"।
+// 12 लोग (इंसान) अपनी-अपनी मेज़ पर। काम: कागज़ कमरे से कागज़ लेना → अपनी मेज़ पर काम → मालिक को रिपोर्ट।
+// अपने-आप चलता है, कोई बटन नहीं। सिर्फ़ 2D कैनवस। फ़ंक्शन का नाम kalmexCanvas वही है।
 // नीचे की पट्टी होम पर छिपी रहती है; दो बार जल्दी छूने पर 6 सेकंड के लिए दिखती है।
 
 (function () {
@@ -30,33 +29,35 @@ function kalmexCanvas() {
   wrap.append(c);
   const g = c.getContext('2d');
   const TAU = Math.PI * 2;
-  const CYAN = [60, 225, 255], GOLD = [255, 200, 110], GREEN = [46, 224, 106], DARK = [10, 22, 36];
+  const CYAN = [60, 225, 255], GOLD = [255, 200, 110], DARK = [10, 22, 36];
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const lerp = (a, b, k) => a + (b - a) * k;
   const rgba = (col, a) => 'rgba(' + (col[0] | 0) + ',' + (col[1] | 0) + ',' + (col[2] | 0) + ',' + clamp(a, 0, 1).toFixed(3) + ')';
   const rgbOf = s => { const n = parseInt(s.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
   const TXT = {
-    assign: 'मालिक सबको काम बाँट रहा है',
-    work: 'सब अपना काम कर रहे हैं',
-    report: 'घर पर रिपोर्ट आ रही है',
+    assign: 'मालिक काम बाँट रहा है',
+    work: 'सब अपनी मेज़ पर काम कर रहे हैं',
+    report: 'सब मालिक को रिपोर्ट दे रहे हैं',
     done: 'सब काम पूरा ✓'
   };
   const NEXT = {assign: 'work', work: 'report', report: 'done', done: 'assign'};
-  const PH = {assign: 6.2, work: 6, report: 6.2, done: 2};
+  const PH = {assign: 6.4, work: 6, report: 6.4, done: 2};
   const WALK = 1.1, HOLD = 0.35;
+  const SKIN = ['#f1c7a0', '#d9a57a', '#b97a52', '#8d5a3b', '#f5d6b8'];
+  const HAIR = ['#1a1410', '#2b1d12', '#3a2a1c', '#111111', '#4a3426'];
   const AG = [
-    {name: 'आवाज़', col: '#3aa8ff', icon: 'wave', task: 'सुन रहा हूँ'},
-    {name: 'कोडिंग', col: '#2fd8ff', icon: 'code', task: 'कोड लिख रहा'},
-    {name: 'सुरक्षा', col: '#ff4a4a', icon: 'shield', task: 'जाँच कर रहा'},
-    {name: 'कैमरा', col: '#a46bff', icon: 'cam', task: 'फ़ोटो देख रहा'},
-    {name: 'मीडिया', col: '#ffc83c', icon: 'clap', task: 'मीडिया खोज रहा'},
-    {name: 'खोज', col: '#3a8cff', icon: 'lens', task: 'खोज रहा हूँ'},
-    {name: 'फ़ोन', col: '#2be06a', icon: 'phone', task: 'संदेश देख रहा'},
-    {name: 'ऑटो', col: '#ff8a2b', icon: 'gear', task: 'काम सेट कर रहा'},
-    {name: 'सिस्टम', col: '#9b7bff', icon: 'gear2', task: 'सिस्टम जाँच'},
-    {name: 'इंटरनेट', col: '#3aa8ff', icon: 'globe', task: 'वेब देख रहा'},
-    {name: 'आँकड़े', col: '#2be06a', icon: 'chart', task: 'आँकड़े जोड़ रहा'},
-    {name: 'टास्क', col: '#ffc83c', icon: 'clip', task: 'सूची बना रहा'}
+    {name: 'आवाज़', col: '#3aa8ff', task: 'आवाज़ सुन रहा'},
+    {name: 'कोडिंग', col: '#2fd8ff', task: 'कोड लिख रहा'},
+    {name: 'सुरक्षा', col: '#ff4a4a', task: 'जाँच कर रहा'},
+    {name: 'कैमरा', col: '#a46bff', task: 'फ़ोटो देख रहा'},
+    {name: 'मीडिया', col: '#ffc83c', task: 'मीडिया खोज रहा'},
+    {name: 'खोज', col: '#3a8cff', task: 'खोज रहा हूँ'},
+    {name: 'फ़ोन', col: '#2be06a', task: 'संदेश देख रहा'},
+    {name: 'ऑटो', col: '#ff8a2b', task: 'काम सेट कर रहा'},
+    {name: 'सिस्टम', col: '#9b7bff', task: 'सिस्टम जाँच'},
+    {name: 'इंटरनेट', col: '#3aa8ff', task: 'वेब देख रहा'},
+    {name: 'आँकड़े', col: '#2be06a', task: 'आँकड़े जोड़ रहा'},
+    {name: 'टास्क', col: '#ffc83c', task: 'सूची बना रहा'}
   ];
 
   let W = 0, H = 0, dpr = 1, phase = 'assign', ps = performance.now() / 1000;
@@ -75,7 +76,6 @@ function kalmexCanvas() {
     const b = document.querySelector('#bar [data-tab="home"]');
     return !b || b.classList.contains('on');
   }
-
   function text(str, x, y, size, color, weight, align, sp) {
     g.font = (weight || 600) + ' ' + size + 'px system-ui,"Noto Sans Devanagari",Roboto,sans-serif';
     g.textAlign = align || 'center';
@@ -117,41 +117,51 @@ function kalmexCanvas() {
     g.fillStyle = rgba(col, 0.2); g.fillRect(x + 4, y + hh - 6, w - 8, 2);
     g.fillStyle = rgba(col, 1); g.fillRect(x + 4, y + hh - 6, (w - 8) * clamp(prog, 0, 1), 2);
   }
-  // रोबोट: x,y = आधार (बैठे हो तो मेज़ की ऊपरी सतह, चलते हो तो पैरों की रेखा)
-  // o: {sit, typing, walk, step, tt}
-  function figure(x, y, s, col, o) {
-    const tt = o.tt || 0;
-    const bob = o.walk ? Math.abs(Math.sin(o.step)) * 1.2 * s : 0;
-    const yy = y - bob;
-    const sw = o.walk ? Math.sin(o.step) * 6 * s : 0;
-    g.strokeStyle = rgba(col, 0.9); g.lineWidth = 1.5 * s;
-    g.beginPath(); g.moveTo(x, yy - 57 * s); g.lineTo(x, yy - 63 * s); g.stroke();
-    g.fillStyle = rgba(col, 1); g.beginPath(); g.arc(x, yy - 64 * s, 1.8 * s, 0, TAU); g.fill();
-    if (o.walk) {
-      g.strokeStyle = '#c9d3df'; g.lineWidth = 4.5 * s; g.lineCap = 'round';
-      g.beginPath(); g.moveTo(x - 4 * s, yy - 6 * s); g.lineTo(x - 4 * s + sw, yy + 12 * s); g.stroke();
-      g.beginPath(); g.moveTo(x + 4 * s, yy - 6 * s); g.lineTo(x + 4 * s - sw, yy + 12 * s); g.stroke();
-    }
-    const bg = g.createLinearGradient(x - 11 * s, 0, x + 11 * s, 0);
-    bg.addColorStop(0, '#9aa7b8'); bg.addColorStop(0.5, '#f1f5fa'); bg.addColorStop(1, '#9aa7b8');
-    g.fillStyle = bg; rrect(x - 11 * s, yy - 32 * s, 22 * s, 26 * s, 6 * s); g.fill();
-    g.fillStyle = rgba(col, 0.9); rrect(x - 4 * s, yy - 26 * s, 8 * s, 6 * s, 2 * s); g.fill();
-    g.fillStyle = bg; rrect(x - 13 * s, yy - 57 * s, 26 * s, 24 * s, 9 * s); g.fill();
-    g.fillStyle = '#0a1320'; rrect(x - 10 * s, yy - 51 * s, 20 * s, 13 * s, 6 * s); g.fill();
-    const blink = Math.sin(tt * 1.3 + x) > 0.97 ? 0.15 : 1;
-    g.shadowColor = rgba(col, 1); g.shadowBlur = 8 * s;
-    g.fillStyle = rgba(col, 1);
-    for (const ex of [-5, 5]) { g.beginPath(); g.ellipse(x + ex * s, yy - 45 * s, 2.6 * s, 2.6 * s * blink, 0, 0, TAU); g.fill(); }
-    g.shadowBlur = 0;
-    g.strokeStyle = '#c9d3df'; g.lineWidth = 4 * s; g.lineCap = 'round';
+  function paperStack(x, y, n) {
+    for (let i = 0; i < n; i++) { g.fillStyle = i % 2 ? '#e9eef5' : '#f7f9fc'; g.fillRect(x, y - i * 2, 12, 2); }
+  }
+  function plant(x, y, s) {
+    g.fillStyle = '#5a3a24'; rrect(x - 5 * s, y - 6 * s, 10 * s, 8 * s, 2 * s); g.fill();
+    g.fillStyle = '#2fbf6a';
+    for (const a of [-0.6, 0, 0.6]) { g.beginPath(); g.ellipse(x + Math.sin(a) * 6 * s, y - 14 * s - Math.abs(a) * 4 * s, 4 * s, 8 * s, a, 0, TAU); g.fill(); }
+  }
+
+  // इंसान: x,y = पैर (खड़ा) या मेज़ की सतह (बैठा)
+  // o: {sit, typing, walk, step, carry, tt}
+  function human(x, y, s, shirt, idx, o) {
+    const skin = SKIN[idx % SKIN.length], hair = HAIR[idx % HAIR.length], tt = o.tt || 0;
+    const st = o.walk ? Math.sin(o.step) : 0;
+    const yy = y - (o.walk ? Math.abs(st) * 1.5 * s : 0);
+    g.lineCap = 'round';
+    g.strokeStyle = '#2b3a52'; g.lineWidth = 4.5 * s;
     if (o.sit) {
-      const b1 = o.typing ? Math.sin(tt * 14) * 2 * s : 0, b2 = o.typing ? -b1 : 0;
-      g.beginPath(); g.moveTo(x - 10 * s, yy - 26 * s); g.lineTo(x - 13 * s, yy - 14 * s); g.lineTo(x - 4 * s, yy - 1 * s + b1); g.stroke();
-      g.beginPath(); g.moveTo(x + 10 * s, yy - 26 * s); g.lineTo(x + 13 * s, yy - 14 * s); g.lineTo(x + 4 * s, yy - 1 * s + b2); g.stroke();
+      g.beginPath(); g.moveTo(x - 2 * s, yy - 14 * s); g.lineTo(x + 12 * s, yy - 14 * s); g.lineTo(x + 12 * s, yy - 2 * s); g.stroke();
     } else {
-      g.beginPath(); g.moveTo(x - 10 * s, yy - 26 * s); g.lineTo(x - 10 * s - sw * 0.6, yy - 14 * s); g.stroke();
-      g.beginPath(); g.moveTo(x + 10 * s, yy - 26 * s); g.lineTo(x + 10 * s + sw * 0.6, yy - 14 * s); g.stroke();
+      g.beginPath(); g.moveTo(x - 3 * s, yy - 16 * s); g.lineTo(x - 3 * s + st * 5 * s, yy); g.stroke();
+      g.beginPath(); g.moveTo(x + 3 * s, yy - 16 * s); g.lineTo(x + 3 * s - st * 5 * s, yy); g.stroke();
     }
+    g.fillStyle = shirt; rrect(x - 8 * s, yy - 38 * s, 16 * s, 22 * s, 4 * s); g.fill();
+    g.strokeStyle = shirt; g.lineWidth = 3.5 * s;
+    if (o.carry) {
+      g.beginPath(); g.moveTo(x - 7 * s, yy - 34 * s); g.lineTo(x - 2 * s, yy - 24 * s); g.lineTo(x + 6 * s, yy - 26 * s); g.stroke();
+      g.fillStyle = '#f4f7fb'; g.fillRect(x + 2 * s, yy - 34 * s, 11 * s, 9 * s);
+      g.strokeStyle = rgba(CYAN, 0.5); g.lineWidth = 1;
+      g.beginPath(); g.moveTo(x + 4 * s, yy - 31 * s); g.lineTo(x + 11 * s, yy - 31 * s); g.stroke();
+    } else if (o.sit && o.typing) {
+      const b = Math.sin(tt * 14) * 2 * s;
+      g.beginPath(); g.moveTo(x - 8 * s, yy - 34 * s); g.lineTo(x - 2 * s, yy - 22 * s); g.lineTo(x + 6 * s, yy - 8 * s + b); g.stroke();
+      g.beginPath(); g.moveTo(x + 8 * s, yy - 34 * s); g.lineTo(x + 3 * s, yy - 22 * s); g.lineTo(x + 8 * s, yy - 8 * s - b); g.stroke();
+    } else {
+      const sw = o.walk ? st * 4 * s : 0;
+      g.beginPath(); g.moveTo(x - 8 * s, yy - 34 * s); g.lineTo(x - 9 * s - sw, yy - 20 * s); g.stroke();
+      g.beginPath(); g.moveTo(x + 8 * s, yy - 34 * s); g.lineTo(x + 9 * s + sw, yy - 20 * s); g.stroke();
+    }
+    // सिर, बाल, आँखें
+    g.fillStyle = skin; g.beginPath(); g.arc(x, yy - 46 * s, 7 * s, 0, TAU); g.fill();
+    g.fillStyle = hair; g.beginPath(); g.arc(x, yy - 46 * s, 7.4 * s, Math.PI * 0.95, Math.PI * 2.05); g.fill();
+    g.fillStyle = '#1a1a1a';
+    g.beginPath(); g.arc(x - 2.5 * s, yy - 45 * s, 0.9 * s, 0, TAU); g.fill();
+    g.beginPath(); g.arc(x + 2.5 * s, yy - 45 * s, 0.9 * s, 0, TAU); g.fill();
   }
   function icon(type, x, y, s, col) {
     g.save(); g.translate(x, y); g.scale(s, s);
@@ -170,6 +180,7 @@ function kalmexCanvas() {
     else if (type === 'clip') { g.rect(-6, -7, 12, 14); g.moveTo(-3, 0); g.lineTo(-1, 2); g.lineTo(3, -2); g.stroke(); }
     g.restore();
   }
+  const ICONS = ['wave', 'code', 'shield', 'cam', 'clap', 'lens', 'phone', 'gear', 'gear2', 'globe', 'chart', 'clip'];
   function beam(a, b, p, col, alpha) {
     const x = lerp(a[0], b[0], p), y = lerp(a[1], b[1], p);
     const gr = g.createLinearGradient(a[0], a[1], x, y);
@@ -178,35 +189,54 @@ function kalmexCanvas() {
     g.beginPath(); g.moveTo(a[0], a[1]); g.lineTo(x, y); g.stroke();
     g.fillStyle = rgba(col, 1); g.beginPath(); g.arc(x, y, 2.4, 0, TAU); g.fill();
   }
-  function house(x, y, t, active) {
-    // छत
-    g.fillStyle = '#16283b';
-    g.beginPath(); g.moveTo(x - 46, y - 26); g.lineTo(x, y - 62); g.lineTo(x + 46, y - 26); g.closePath(); g.fill();
-    g.strokeStyle = rgba(GOLD, 0.8); g.lineWidth = 1.5; g.stroke();
-    // दीवार
-    g.fillStyle = '#0c1826'; rrect(x - 36, y - 26, 72, 36, 3); g.fill();
-    g.strokeStyle = rgba(CYAN, 0.55); g.lineWidth = 1; g.stroke();
-    // दरवाज़ा (चमकता)
+  // कागज़ कमरा: अलमारियाँ और कागज़ के ढेर
+  function paperRoom(x, y, t, active) {
+    g.fillStyle = '#0d1a2a'; rrect(x - 39, y - 44, 78, 62, 3); g.fill();
+    g.strokeStyle = rgba(CYAN, 0.6); g.lineWidth = 1; g.stroke();
+    for (let r = 0; r < 3; r++) {
+      const ry = y - 34 + r * 16;
+      g.fillStyle = '#16283b'; g.fillRect(x - 33, ry + 11, 66, 2);
+      paperStack(x - 30 + r * 2, ry + 10, 3 + r);
+      paperStack(x + 6 - r * 3, ry + 10, 2 + r);
+    }
     const glow = active ? 0.6 + 0.4 * Math.sin(t * 5) : 0.3;
-    g.fillStyle = rgba(CYAN, glow * 0.35); rrect(x - 9, y - 4, 18, 14, 2); g.fill();
+    g.fillStyle = rgba(CYAN, glow * 0.25); rrect(x - 9, y + 8, 18, 10, 2); g.fill();
     g.strokeStyle = rgba(CYAN, glow); g.stroke();
-    // खिड़कियाँ
-    g.fillStyle = rgba(GOLD, 0.5 + 0.2 * Math.sin(t * 2));
-    g.fillRect(x - 28, y - 18, 12, 9); g.fillRect(x + 16, y - 18, 12, 9);
-    // दरवाज़े पर रोशनी
-    g.fillStyle = rgba(CYAN, 0.12); g.beginPath(); g.arc(x, y + 6, 26, 0, TAU); g.fill();
-    text('घर', x, y + 24, 11, rgba(CYAN, 0.95), 700, 'center', 1);
+    text('कागज़ कमरा', x, y + 26, 9.5, rgba(CYAN, 0.95), 700, 'center', 0.4);
   }
-  // हर एजेंट की जगह और स्थिति, फ़ेज़ के हिसाब से
-  function agentState(i, el, ph, desk, door) {
-    const dx = desk[0], dy = desk[1], hx = door[0], hy = door[1];
-    if (ph !== 'assign' && ph !== 'report') return {x: dx, y: dy, walk: false, away: false};
-    const d = i * (ph === 'report' ? 0.12 : 0.15), e = el - d;
-    if (e < 0) return {x: dx, y: dy, walk: false, away: false};
-    if (e < WALK) return {x: lerp(dx, hx, e / WALK), y: lerp(dy, hy, e / WALK), walk: true, step: e * 9, away: true};
-    if (e < WALK + HOLD) return {x: hx, y: hy, walk: false, away: true};
-    if (e < 2 * WALK + HOLD) { const k = (e - WALK - HOLD) / WALK; return {x: lerp(hx, dx, k), y: lerp(hy, dy, k), walk: true, step: e * 9, away: true}; }
-    return {x: dx, y: dy, walk: false, away: false};
+  // मालिक का केबिन: मेज़ के पीछे कुर्सी, सूट और टाई
+  function bossDesk(mx, my, t, el) {
+    chair(mx - 6, my + 6, 1.25);
+    g.fillStyle = '#1d2a44'; rrect(mx - 22, my - 62, 30, 40, 6); g.fill();
+    human(mx - 16, my, 1.25, '#1d2a44', 0, {sit: true, tt: t});
+    g.fillStyle = '#ffc83c'; g.beginPath(); g.moveTo(mx - 16, my - 26); g.lineTo(mx - 13, my - 16); g.lineTo(mx - 16, my - 12); g.lineTo(mx - 19, my - 16); g.closePath(); g.fill();
+    desk(mx, my, 150, 1);
+    monitor(mx + 22, my - 36, 46, 34, CYAN, phase === 'work' ? clamp(el / PH.work, 0, 1) : 0, t, phase === 'work');
+    paperStack(mx - 62, my - 4, 4);
+    text('JARVIS · मालिक', mx, my + 40, 10, rgba(CYAN, 0.8), 600, 'center', 0.6);
+  }
+
+  // हर इंसान की जगह और स्थिति
+  function humanState(i, el, ph, desk, room, boss) {
+    const dx = desk[0], dy = desk[1];
+    const at = (p, q, k, carry) => ({x: lerp(p[0], q[0], k), y: lerp(p[1], q[1], k), walk: true, step: (el - (el - 0)) * 0, carry: carry, away: true});
+    if (ph === 'assign') {
+      const e = el - i * 0.15;
+      if (e < 0) return {x: dx, y: dy, sit: true, away: false};
+      if (e < WALK) return {x: lerp(dx, room[0], e / WALK), y: lerp(dy, room[1], e / WALK), walk: true, step: e * 9, carry: false, away: true};
+      if (e < WALK + HOLD) return {x: room[0], y: room[1], walk: false, carry: false, away: true};
+      if (e < 2 * WALK + HOLD) { const k = (e - WALK - HOLD) / WALK; return {x: lerp(room[0], dx, k), y: lerp(room[1], dy, k), walk: true, step: e * 9, carry: true, away: true}; }
+      return {x: dx, y: dy, sit: true, away: false};
+    }
+    if (ph === 'report') {
+      const e = el - i * 0.12;
+      if (e < 0) return {x: dx, y: dy, sit: true, away: false};
+      if (e < WALK) return {x: lerp(dx, boss[0], e / WALK), y: lerp(dy, boss[1], e / WALK), walk: true, step: e * 9, carry: true, away: true};
+      if (e < WALK + HOLD) return {x: boss[0], y: boss[1], walk: false, carry: false, away: true};
+      if (e < 2 * WALK + HOLD) { const k = (e - WALK - HOLD) / WALK; return {x: lerp(boss[0], dx, k), y: lerp(boss[1], dy, k), walk: true, step: e * 9, carry: false, away: true}; }
+      return {x: dx, y: dy, sit: true, away: false};
+    }
+    return {x: dx, y: dy, sit: true, away: false};
   }
 
   function frame(ms) {
@@ -225,8 +255,17 @@ function kalmexCanvas() {
     g.clearRect(0, 0, W, H);
     g.fillStyle = '#020B18'; g.fillRect(0, 0, W, H);
 
-    // फ़र्श की ग्रिड
+    // दीवार और फ़र्श
     const hz = H * 0.56;
+    const wall = g.createLinearGradient(0, 0, 0, hz);
+    wall.addColorStop(0, '#06121f'); wall.addColorStop(1, '#0a1a2c');
+    g.fillStyle = wall; g.fillRect(0, 0, W, hz);
+    g.strokeStyle = rgba(CYAN, 0.25); g.lineWidth = 1; g.beginPath(); g.moveTo(0, hz); g.lineTo(W, hz); g.stroke();
+    for (let k = 0; k < 3; k++) {
+      const wx = W * (0.04 + k * 0.32);
+      g.fillStyle = rgba(CYAN, 0.10 + 0.05 * Math.sin(t * 1.3 + k)); g.fillRect(wx, H * 0.085, W * 0.22, H * 0.035);
+      g.strokeStyle = rgba(CYAN, 0.35); g.strokeRect(wx, H * 0.085, W * 0.22, H * 0.035);
+    }
     g.strokeStyle = rgba(CYAN, 0.08); g.lineWidth = 1;
     for (let i = -4; i <= 12; i++) { g.beginPath(); g.moveTo(W / 2, hz); g.lineTo(W * (i / 8), H); g.stroke(); }
     for (let k = 1; k < 8; k++) { const y = hz + (H - hz) * Math.pow(k / 8, 1.6); g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
@@ -234,67 +273,60 @@ function kalmexCanvas() {
     text('J.A.R.V.I.S', W / 2, H * 0.022, 14, rgba(CYAN, 0.9), 600, 'center', 6);
     if (dateTxt) text(dateTxt, W / 2, H * 0.022 + 16, 10.5, 'rgba(200,220,235,0.6)', 400, 'center', 0.5);
 
-    // मालिक बाएँ, घर दाएँ
-    const my = H * 0.25, mx = W * 0.25, ms2 = 1.25;
-    const hx = W * 0.75, hy = my + 10;
-    const master = [mx, my - 4], door = [hx, hy - 2];
+    const my = H * 0.25, mx = W * 0.25;
+    const hx = W * 0.78, hy = my + 6;
+    const room = [hx - 56, hy + 22];      // कागज़ कमरे के सामने खड़े होने की जगह
+    const boss = [mx + 100, my + 24];     // मालिक की मेज़ के बगल में रिपोर्ट देने की जगह
 
-    // मालिक से घर और घर से मालिक तक संदेश
-    const mc = CYAN;
-    if (phase === 'assign') {
-      beam(master, door, clamp(el / 1.2, 0, 1), mc, 0.9);
-    } else if (phase === 'report') {
-      beam(door, master, clamp(el / 1.2, 0, 1), GOLD, 0.9);
-    }
+    // मालिक से कमरे तक संदेश (काम बाँटना)
+    if (phase === 'assign') beam([mx + 10, my - 6], [hx - 4, hy - 6], clamp(el / 1.2, 0, 1), CYAN, 0.9);
+    if (phase === 'report') beam([mx + 10, my - 6], [hx - 4, hy - 6], 1, CYAN, 0.12);
+
+    paperRoom(hx, hy, t, phase === 'assign');
+    bossDesk(mx, my, t, el);
+    plant(W * 0.02 + 10, H * 0.46, 1.2);
+    plant(W - 12, H * 0.46, 1.2);
 
     const cols = 4, rowsY = [0.50, 0.665, 0.83];
     const pos = AG.map((a, i) => [W * (0.125 + (i % cols) * 0.25), H * rowsY[Math.floor(i / cols)]]);
 
-    // मेज़ पर बैठे एजेंट (जो घर नहीं गए)
+    // मेज़ें और मेज़ पर बैठे इंसान (जो अभी मेज़ पर हैं)
     AG.forEach((a, i) => {
       const sx = pos[i][0], sy = pos[i][1], rgb = rgbOf(a.col);
-      const st = agentState(i, el, phase, [sx - 14, sy], door);
+      const st = humanState(i, el, phase, [sx - 14, sy], room, boss);
       const prog = phase === 'work' ? clamp((el - 0.4 - i * 0.1) / (PH.work - 1.2), 0, 1)
         : (phase === 'report' || phase === 'done') ? 1 : 0;
       const working = phase === 'work' && prog < 1;
       chair(sx - 4, sy + 4, 0.9);
-      if (!st.away) figure(sx - 14, sy, 0.9, rgb, {sit: true, typing: working, tt: t});
+      if (!st.away) human(sx - 14, sy, 0.9, a.col, i, {sit: true, typing: working, tt: t});
       desk(sx, sy, 86, 0.9);
       monitor(sx + 14, sy - 28, 34, 24, rgb, prog, t, working);
-      icon(a.icon, sx - 14, sy - 78, 1, rgb);
+      paperStack(sx + 30, sy - 2, 2 + (i % 3));
+      plant(sx - 44, sy - 6, 0.6);
+      icon(ICONS[i], sx - 14, sy - 78, 1, rgb);
       text(a.name, sx, sy + 28, 11, rgba(CYAN, 0.9), 600, 'center', 0.4);
       if (phase === 'assign' || phase === 'work') text(a.task, sx, sy + 42, 9.5, rgba(rgb, 0.95), 500, 'center', 0);
     });
 
-    // घर
-    house(hx, hy, t, phase === 'assign' || phase === 'report');
-
-    // चलते हुए एजेंट (मेज़ से घर और वापस)
+    // चलते हुए इंसान (मेज़ ↔ कमरा, मेज़ ↔ मालिक)
     AG.forEach((a, i) => {
-      const sx = pos[i][0], sy = pos[i][1], rgb = rgbOf(a.col);
-      const st = agentState(i, el, phase, [sx - 14, sy], [hx - 4, hy + 14]);
+      const sx = pos[i][0], sy = pos[i][1];
+      const st = humanState(i, el, phase, [sx - 14, sy], room, boss);
       if (!st.away) return;
-      figure(st.x, st.y, 0.9, rgb, {sit: false, walk: st.walk, step: st.step || 0, tt: t});
+      human(st.x, st.y, 0.9, a.col, i, {sit: false, walk: !!st.walk, step: st.step || 0, carry: !!st.carry, tt: t});
     });
-
-    // मालिक: कुर्सी, मेज़, कंप्यूटर
-    chair(mx - 6, my + 6, ms2);
-    figure(mx - 16, my, ms2, rgbOf('#3aa8ff'), {sit: true, typing: false, tt: t});
-    desk(mx, my, 150, 1);
-    monitor(mx + 22, my - 36, 46, 34, CYAN, phase === 'work' ? clamp(el / PH.work, 0, 1) : 0, t, phase === 'work');
-    text('JARVIS · मालिक', mx, my + 40, 10, rgba(CYAN, 0.8), 600, 'center', 0.6);
 
     // ऊपर का संदेश
     const cnt = AG.filter((_, i) => phase === 'report' && el - i * 0.12 >= WALK).length;
-    const bt = phase === 'report' ? 'रिपोर्ट: ' + cnt + '/' + AG.length : TXT[phase];
+    const bt = phase === 'report' ? 'रिपोर्ट मालिक तक: ' + cnt + '/' + AG.length : TXT[phase];
     g.font = '600 13px system-ui,"Noto Sans Devanagari",Roboto,sans-serif';
     const bw = Math.min(W - 24, g.measureText(bt).width + 28);
     const cx = W / 2;
-    g.fillStyle = 'rgba(8,28,48,0.9)'; rrect(cx - bw / 2, H * 0.11, bw, 32, 16); g.fill();
+    g.fillStyle = 'rgba(8,28,48,0.9)'; rrect(cx - bw / 2, H * 0.12, bw, 32, 16); g.fill();
     g.strokeStyle = rgba(GOLD, 0.7); g.lineWidth = 1; g.stroke();
-    text(bt, cx, H * 0.11 + 16, 13, '#ffffff', 600, 'center', 0);
+    text(bt, cx, H * 0.12 + 16, 13, '#ffffff', 600, 'center', 0);
 
-    text('मालिक, घर और 12 एजेंट: सब अपने-आप चलते हैं', W / 2, H * 0.955, 10, 'rgba(200,220,235,0.5)', 400, 'center', 0.3);
+    text('मालिक · कागज़ कमरा · 12 लोग · अपने-आप चलता है', W / 2, H * 0.955, 10, 'rgba(200,220,235,0.5)', 400, 'center', 0.3);
   }
 
   window.addEventListener('resize', fit);
