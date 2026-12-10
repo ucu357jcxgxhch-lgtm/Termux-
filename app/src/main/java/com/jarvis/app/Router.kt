@@ -223,6 +223,14 @@ class Router(private val s: JarvisService) {
         when {
             rule != null -> runRule(rule)
 
+            has(cmd, "टॉर्च चालू", "टॉर्च ऑन", "टॉर्च जलाओ", "लाइट जलाओ", "torch on", "flashlight on") -> torch(true)
+
+            has(cmd, "टॉर्च बंद", "टॉर्च ऑफ", "टॉर्च बुझाओ", "लाइट बंद", "torch off", "flashlight off") -> torch(false)
+
+            has(cmd, "हेलो", "हैलो", "हाय", "नमस्ते", "बाबू सोना") || hasWord(cmd, "hello") || hasWord(cmd, "hi") -> {
+                s.say(if (has(cmd, "बाबू सोना")) "जी बाबू, बोलिए" else "हाँ, बोलिए", true)
+            }
+
             has(cmd, "जार्विस शब्द बंद", "नाम बोलना ज़रूरी नहीं", "नाम बोलना जरूरी नहीं") -> {
                 AppSettings.needWake = false
                 s.say("ठीक है, अब नाम बोले बिना भी सुनूँगा", true)
@@ -560,6 +568,31 @@ class Router(private val s: JarvisService) {
             } catch (e2: Exception) {
                 s.say("सेटिंग नहीं खुल पाई", true)
             }
+        }
+    }
+
+    private fun torch(on: Boolean) {
+        try {
+            val cm = ctx.getSystemService(Context.CAMERA_SERVICE) as android.hardware.camera2.CameraManager
+            var done = false
+            for (id in cm.cameraIdList) {
+                val ch = cm.getCameraCharacteristics(id)
+                val flash = ch.get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+                val back = ch.get(android.hardware.camera2.CameraCharacteristics.LENS_FACING) ==
+                    android.hardware.camera2.CameraCharacteristics.LENS_FACING_BACK
+                if (flash && back) {
+                    cm.setTorchMode(id, on)
+                    done = true
+                    break
+                }
+            }
+            s.say(
+                if (!done) "इस फ़ोन में टॉर्च नहीं मिली"
+                else if (on) "टॉर्च चालू" else "टॉर्च बंद",
+                true
+            )
+        } catch (e: Exception) {
+            s.say("टॉर्च नहीं चली", true)
         }
     }
 
