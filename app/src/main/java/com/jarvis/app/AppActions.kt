@@ -45,6 +45,11 @@ object AppActions {
             }
             if (!acc.clickText(query)) s.say("पहला नतीजा नहीं मिला, खुद दबाइए", true)
         }
+        // वीडियो खुलने के बाद प्ले बटन दबाओ (अगर वीडियो रुका हो)
+        later(9000) {
+            val acc = JarvisAccess.instance ?: return@later
+            if (!acc.clickDesc("Play video")) acc.clickDesc("Play")
+        }
     }
 
     // इंस्टाग्राम खोलो और वहाँ खोजो
