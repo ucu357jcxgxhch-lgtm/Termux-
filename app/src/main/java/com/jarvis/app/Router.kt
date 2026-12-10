@@ -271,10 +271,20 @@ class Router(private val s: JarvisService) {
                     stripWords(cmd, listOf("फ्लिपकार्ट", "flipkart", "पर", "पे", "से", "ऑर्डर", "order", "करो", "कर", "दो", "बुक", "मंगाओ", "खरीद", "कार्ट", "में", "डालो", "डाल", "को", "book"))
                 )
 
+            has(cmd, "इंस्टाग्राम", "इंस्टा", "instagram") && has(cmd, "लाइक", "like", "पसंद") ->
+                AppActions.instaLike(s)
+
             has(cmd, "इंस्टाग्राम", "इंस्टा", "instagram") && has(cmd, "सर्च", "खोज", "search") ->
                 AppActions.instaSearch(
                     ctx, s,
                     stripWords(cmd, listOf("इंस्टाग्राम", "इंस्टा", "instagram", "पर", "पे", "सर्च", "खोजो", "खोज", "search", "करो", "करके", "कर", "दो", "को"))
+                )
+
+            has(cmd, "यूट्यूब", "youtube") && has(cmd, "सर्च", "खोज", "search", "ढूँढो", "ढूंढो") ->
+                AppActions.ytPlay(
+                    ctx,
+                    s,
+                    stripWords(cmd, listOf("यूट्यूब", "youtube", "पर", "पे", "सर्च", "खोजो", "खोज", "search", "करो", "करके", "कर", "दो", "को", "आईडी", "चैनल", "वीडियो", "गाना"))
                 )
 
             has(cmd, "यूट्यूब", "youtube") && has(cmd, "गाना", "गाने", "वीडियो", "चलाओ", "प्ले", "लगाओ") &&

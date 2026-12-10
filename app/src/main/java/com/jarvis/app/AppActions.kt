@@ -66,6 +66,21 @@ object AppActions {
         }
         later(5000) { JarvisAccess.instance?.typeText(query) }
         later(5800) { JarvisAccess.instance?.pressEnter() }
+        // खोज के नतीजे में पहली आईडी/प्रोफ़ाइल खोलो
+        later(8500) {
+            val acc = JarvisAccess.instance ?: return@later
+            if (!acc.clickText(query)) s.say("नतीजा नहीं दबा पाया, खुद चुनिए", true)
+        }
+    }
+
+    // इंस्टाग्राम में खुले वीडियो/रील पर लाइक दबाओ
+    fun instaLike(s: JarvisService) {
+        val acc = JarvisAccess.instance
+        if (acc == null) {
+            s.say("पहले एक्सेसिबिलिटी चालू कीजिए", true)
+            return
+        }
+        s.say(if (acc.clickDesc("Like")) "लाइक कर दिया" else "लाइक का बटन नहीं मिला, पहले वीडियो खोलिए", true)
     }
 
     // फ्लिपकार्ट में चीज़ खोजो, पहली चुनो, कार्ट में डालो। ऑर्डर अलग से पक्का होगा।
