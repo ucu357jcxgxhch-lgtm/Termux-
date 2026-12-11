@@ -102,6 +102,8 @@ class MainActivity : Activity(), JarvisBus.Ui {
         web.loadUrl(WebSync.pageUrl(this))
     }
 
+    init { JarvisBus.jsRunner = { c -> js(c) } }
+
     fun js(code: String) {
         runOnUiThread {
             try {

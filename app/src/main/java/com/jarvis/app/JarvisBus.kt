@@ -14,6 +14,8 @@ object JarvisBus {
     }
 
     @Volatile var ui: Ui? = null
+    // वेब पेज में JavaScript चलाने का रास्ता (MainActivity सेट करता है)
+    @Volatile var jsRunner: ((String) -> Unit)? = null
     @Volatile var overlay: EdgeOverlay? = null
 
     @Volatile var curMode: OrbView.Mode = OrbView.Mode.IDLE

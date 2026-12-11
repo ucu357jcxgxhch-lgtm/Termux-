@@ -12,13 +12,18 @@ object Agents {
         Agent(5, "माया")
     )
 
-    // किसी एक एजेंट को बुलाने पर जवाब (index 0 से 4)
-    fun reply(index: Int): String {
-        return "${list[index].name} हाज़िर है, बोलिए"
+    // एजेंट खोलो: वेब पेज में उसका इंटरफ़ेस पूरी स्क्रीन पर आएगा
+    fun open(s: JarvisService, index: Int) {
+        val a = list[index]
+        JarvisBus.jsRunner?.invoke("kxOpen(${a.num})")
+        s.say("${a.name} का इंटरफ़ेस खुल गया", true)
     }
 
     // सब एजेंट बुलाने पर जवाब
     fun callAll(): String {
         return list.joinToString(". ") { "${it.name} हाज़िर" } + ". सब एजेंट तैयार हैं"
     }
+
+    // 1 से 5 के बाहर का नंबर
+    fun missing(): String = "इतने एजेंट नहीं हैं, एक से पाँच तक बोलिए"
 }
