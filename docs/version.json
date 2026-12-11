@@ -1,5 +1,5 @@
 {
-  "v": 14,
+  "v": 16,
   "files": [
     "index.html",
     "style.css",
@@ -7,6 +7,12 @@
     "kalmex.js",
     "rules.json",
     "version.json",
-    "shayari.json"
+    "shayari.json",
+    "agents.js",
+    "agents/1.jpg",
+    "agents/2.jpg",
+    "agents/3.jpg",
+    "agents/4.jpg",
+    "agents/5.jpg"
   ]
 }
