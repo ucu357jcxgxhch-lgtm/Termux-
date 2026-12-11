@@ -239,6 +239,41 @@ class Router(private val s: JarvisService) {
                 }.start()
             }
 
+            has(cmd, "स्क्रीनशॉट", "स्क्रीन शॉट", "screenshot") -> s.say(Features.screenshot(), true)
+
+            has(cmd, "आवाज़", "आवाज", "वॉल्यूम", "volume") && has(cmd, "बढ़ाओ", "बढ़ा दो", "तेज़ करो", "ज़्यादा करो") -> s.say(Features.volume(ctx, true), true)
+
+            has(cmd, "आवाज़", "आवाज", "वॉल्यूम", "volume") && has(cmd, "घटाओ", "कम करो", "धीमी करो", "घटा दो") -> s.say(Features.volume(ctx, false), true)
+
+            has(cmd, "अलार्म", "alarm") && has(cmd, "लगाओ", "सेट करो", "लगा दो") -> {
+                val h = Features.number(cmd)
+                if (h == null || h > 12) s.say("कितने बजे का अलार्म लगाऊँ?", true)
+                else {
+                    val hour = if (has(cmd, "शाम", "रात", "दोपहर") && h < 12) h + 12 else if (h == 12 && has(cmd, "सुबह", "रात")) 0 else h
+                    s.say(Features.alarm(ctx, hour, 0), true)
+                }
+            }
+
+            has(cmd, "टाइमर", "timer") && has(cmd, "लगाओ", "सेट करो", "लगा दो") -> {
+                val m = Features.number(cmd)
+                if (m == null) s.say("कितने मिनट का टाइमर लगाऊँ?", true)
+                else s.say(Features.timer(ctx, m), true)
+            }
+
+            has(cmd, "नोट लिखो", "नोट कर लो", "नोट करो", "नोट बना") -> {
+                val text = stripWords(cmd, listOf("नोट", "लिखो", "करो", "कर", "लो", "बना", "कर लो", "लिख", "दो"))
+                s.say(Features.note(ctx, text), true)
+            }
+
+            has(cmd, "फ़ोटो", "फोटो", "तस्वीर") && has(cmd, "इंस्टा", "instagram") && has(cmd, "डालो", "डाल", "पोस्ट", "शेयर", "भेजो") ->
+                s.say(Features.sharePhoto(ctx, "com.instagram.android", "इंस्टाग्राम"), true)
+
+            has(cmd, "फ़ोटो", "फोटो", "तस्वीर") && has(cmd, "फेसबुक", "फ़ेसबुक", "facebook") && has(cmd, "डालो", "डाल", "पोस्ट", "शेयर", "भेजो") ->
+                s.say(Features.sharePhoto(ctx, "com.facebook.katana", "फेसबुक"), true)
+
+            has(cmd, "फ़ोटो", "फोटो", "तस्वीर") && has(cmd, "व्हाट्सएप", "व्हाट्सऐप", "whatsapp") && has(cmd, "भेजो", "शेयर") ->
+                s.say(Features.sharePhoto(ctx, "com.whatsapp", "व्हाट्सएप"), true)
+
             has(cmd, "सब एजेंट", "सबको बुलाओ", "सब को बुलाओ", "सब लोग") -> s.say(Agents.callAll(), true)
             (has(cmd, "बुलाओ", "हाज़िर") && has(cmd, "जार्विस", "जारविस")) || (has(cmd, "ओपन", "खोलो", "खोल दो", "बुलाओ", "हाज़िर") && has(cmd, "एक को", "एक वाले", "1 को", "1 वाले", "पहला नंबर", "पहले नंबर", "नंबर 1", "नंबर एक", "1 नंबर", "एक नंबर")) -> Agents.open(s, 0)
             (has(cmd, "बुलाओ", "हाज़िर") && has(cmd, "ज़ोया", "जोया", "zoya")) || (has(cmd, "ओपन", "खोलो", "खोल दो", "बुलाओ", "हाज़िर") && has(cmd, "दो को", "दो वाले", "2 को", "2 वाले", "दूसरा नंबर", "दूसरे नंबर", "नंबर 2", "नंबर दो", "2 नंबर", "दो नंबर")) -> Agents.open(s, 1)
