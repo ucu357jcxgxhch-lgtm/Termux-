@@ -223,6 +223,12 @@ class Router(private val s: JarvisService) {
         when {
             rule != null -> runRule(rule)
 
+            has(cmd, "सब एजेंट", "सबको बुलाओ", "सब को बुलाओ", "सब लोग") -> s.say(Agents.callAll(), true)
+            has(cmd, "बुलाओ") && (has(cmd, "पहला नंबर", "नंबर 1", "नंबर एक", "1 नंबर", "एक नंबर") || has(cmd, "जार्विस", "जारविस")) -> s.say(Agents.reply(0), true)
+            has(cmd, "बुलाओ") && (has(cmd, "दूसरा नंबर", "नंबर 2", "नंबर दो", "2 नंबर", "दो नंबर") || has(cmd, "ज़ोया", "जोया", "zoya")) -> s.say(Agents.reply(1), true)
+            has(cmd, "बुलाओ") && (has(cmd, "तीसरा नंबर", "नंबर 3", "नंबर तीन", "3 नंबर", "तीन नंबर") || has(cmd, "लिया", "लीया", "liya")) -> s.say(Agents.reply(2), true)
+            has(cmd, "बुलाओ") && (has(cmd, "चौथा नंबर", "नंबर 4", "नंबर चार", "4 नंबर", "चार नंबर") || has(cmd, "स्टोन", "stone")) -> s.say(Agents.reply(3), true)
+            has(cmd, "बुलाओ") && (has(cmd, "पांचवा नंबर", "पाँचवा नंबर", "नंबर 5", "नंबर पांच", "नंबर पाँच", "5 नंबर", "पांच नंबर", "पाँच नंबर") || has(cmd, "माया", "maya")) -> s.say(Agents.reply(4), true)
             has(cmd, "टॉर्च चालू", "टॉर्च ऑन", "टॉर्च जलाओ", "लाइट जलाओ", "torch on", "flashlight on") -> torch(true)
 
             has(cmd, "टॉर्च बंद", "टॉर्च ऑफ", "टॉर्च बुझाओ", "लाइट बंद", "torch off", "flashlight off") -> torch(false)
