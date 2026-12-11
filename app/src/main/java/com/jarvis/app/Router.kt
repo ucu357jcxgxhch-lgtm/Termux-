@@ -224,6 +224,21 @@ class Router(private val s: JarvisService) {
             rule != null -> runRule(rule)
 
             has(cmd, "ओपन", "खोलो", "खोल दो", "बुलाओ") && has(cmd, "8 वाले", "आठ वाले", "8 को", "आठ को", "8 नंबर", "आठ नंबर") -> s.say(Agents.missing(), true)
+            has(cmd, "वेबसाइट", "वेब साइट", "website") && has(cmd, "बनाओ", "बना दो", "बनाना", "बनवाओ") -> {
+                val words = listOf("वेबसाइट", "वेब", "साइट", "बनाओ", "बना", "दो", "बनाना", "बनवाओ", "एक", "मेरी", "की", "के", "लिए", "jarvis", "जार्विस")
+                val idea = stripWords(cmd, words).ifBlank { "एक साधारण परिचय पेज" }
+                s.say("ठीक है, वेबसाइट बना रहा हूँ। थोड़ा समय लगेगा", true)
+                Thread {
+                    val (f, err) = SiteBuilder.build(ctx, AppSettings.geminiKey, idea)
+                    if (f == null) {
+                        s.say(err ?: "वेबसाइट नहीं बनी", true)
+                    } else {
+                        s.say("वेबसाइट बन गई, खोल रहा हूँ", true)
+                        try { SiteBuilder.open(ctx, f) } catch (e: Exception) { s.say("खोलने में दिक्कत आई", true) }
+                    }
+                }.start()
+            }
+
             has(cmd, "सब एजेंट", "सबको बुलाओ", "सब को बुलाओ", "सब लोग") -> s.say(Agents.callAll(), true)
             (has(cmd, "बुलाओ", "हाज़िर") && has(cmd, "जार्विस", "जारविस")) || (has(cmd, "ओपन", "खोलो", "खोल दो", "बुलाओ", "हाज़िर") && has(cmd, "एक को", "एक वाले", "1 को", "1 वाले", "पहला नंबर", "पहले नंबर", "नंबर 1", "नंबर एक", "1 नंबर", "एक नंबर")) -> Agents.open(s, 0)
             (has(cmd, "बुलाओ", "हाज़िर") && has(cmd, "ज़ोया", "जोया", "zoya")) || (has(cmd, "ओपन", "खोलो", "खोल दो", "बुलाओ", "हाज़िर") && has(cmd, "दो को", "दो वाले", "2 को", "2 वाले", "दूसरा नंबर", "दूसरे नंबर", "नंबर 2", "नंबर दो", "2 नंबर", "दो नंबर")) -> Agents.open(s, 1)
