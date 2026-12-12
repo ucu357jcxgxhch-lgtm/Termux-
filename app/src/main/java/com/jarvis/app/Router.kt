@@ -473,6 +473,9 @@ class Router(private val s: JarvisService) {
                 openSettingsScreen(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)
             }
 
+            ProCommands.handle(ctx, s, cmd) -> {
+            }
+
             has(cmd, "खोलो", "खोल दो", "चालू करो", "open") -> openByName(cmd)
 
             has(cmd, "समय", "टाइम", "time", "टैम", "कितना बजा", "कितने बजे") -> runAct(Act.TIME)
