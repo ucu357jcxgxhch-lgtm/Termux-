@@ -1,5 +1,5 @@
-// JARVIS ऑफ़िस: मालिक अपनी मेज़ पर है। बाईं तरफ़ मालिक का केबिन, दाईं तरफ़ "कागज़ कमरा"।
-// 12 लोग (इंसान) अपनी-अपनी मेज़ पर। काम: कागज़ कमरे से कागज़ लेना → अपनी मेज़ पर काम → मालिक को रिपोर्ट।
+// JARVIS ऑफ़िस (5 एजेंट): मालिक अपनी मेज़ पर है। बाईं तरफ़ मालिक का केबिन, दाईं तरफ़ "कागज़ कमरा"।
+// 5 एजेंट (इंसान) अपनी-अपनी मेज़ पर। काम: कागज़ कमरे से कागज़ लेना → अपनी मेज़ पर काम → मालिक को रिपोर्ट।
 // अपने-आप चलता है, कोई बटन नहीं। सिर्फ़ 2D कैनवस। फ़ंक्शन का नाम kalmexCanvas वही है।
 // नीचे की पट्टी होम पर छिपी रहती है; दो बार जल्दी छूने पर 6 सेकंड के लिए दिखती है।
 
@@ -35,9 +35,9 @@ function kalmexCanvas() {
   const rgba = (col, a) => 'rgba(' + (col[0] | 0) + ',' + (col[1] | 0) + ',' + (col[2] | 0) + ',' + clamp(a, 0, 1).toFixed(3) + ')';
   const rgbOf = s => { const n = parseInt(s.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
   const TXT = {
-    assign: 'मालिक काम बाँट रहा है',
-    work: 'सब अपनी मेज़ पर काम कर रहे हैं',
-    report: 'सब मालिक को रिपोर्ट दे रहे हैं',
+    assign: 'एजेंट आपस में कागज़ दे रहे हैं',
+    work: 'सब अपना-अपना काम कर रहे हैं',
+    report: 'सब नतीजा साझा कर रहे हैं',
     done: 'सब काम पूरा ✓'
   };
   const NEXT = {assign: 'work', work: 'report', report: 'done', done: 'assign'};
@@ -46,30 +46,25 @@ function kalmexCanvas() {
   const SKIN = ['#f1c7a0', '#d9a57a', '#b97a52', '#8d5a3b', '#f5d6b8'];
   const HAIR = ['#1a1410', '#2b1d12', '#3a2a1c', '#111111', '#4a3426'];
   const AG = [
-    {name: 'आवाज़', col: '#3aa8ff', task: 'आवाज़ सुन रहा'},
-    {name: 'कोडिंग', col: '#2fd8ff', task: 'कोड लिख रहा'},
-    {name: 'सुरक्षा', col: '#ff4a4a', task: 'जाँच कर रहा'},
-    {name: 'कैमरा', col: '#a46bff', task: 'फ़ोटो देख रहा'},
-    {name: 'मीडिया', col: '#ffc83c', task: 'मीडिया खोज रहा'},
-    {name: 'खोज', col: '#3a8cff', task: 'खोज रहा हूँ'},
-    {name: 'फ़ोन', col: '#2be06a', task: 'संदेश देख रहा'},
-    {name: 'ऑटो', col: '#ff8a2b', task: 'काम सेट कर रहा'},
-    {name: 'सिस्टम', col: '#9b7bff', task: 'सिस्टम जाँच'},
-    {name: 'इंटरनेट', col: '#3aa8ff', task: 'वेब देख रहा'},
-    {name: 'आँकड़े', col: '#2be06a', task: 'आँकड़े जोड़ रहा'},
-    {name: 'टास्क', col: '#ffc83c', task: 'सूची बना रहा'}
+    {name: 'जार्विस', col: '#3aa8ff', task: 'काम का हिसाब रख रहा'},
+    {name: 'ज़ोया', col: '#ff8a2b', task: 'खोज रही है'},
+    {name: 'लिया', col: '#2be06a', task: 'संदेश देख रही है'},
+    {name: 'स्टोन', col: '#ffc83c', task: 'सूची बना रहा'},
+    {name: 'माया', col: '#a46bff', task: 'जाँच कर रही है'}
   ];
 
-  let W = 0, H = 0, dpr = 1, phase = 'assign', ps = performance.now() / 1000;
+  let W = 0, H = 0, FH = 0, TOP = 0, dpr = 1, phase = 'assign', ps = performance.now() / 1000;
   let dateTxt = '';
   try { dateTxt = new Date().toLocaleDateString('hi-IN', {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'}); } catch (e) {}
 
   function fit() {
     dpr = Math.min(window.devicePixelRatio || 1, 2);
     W = wrap.clientWidth || window.innerWidth;
-    H = wrap.clientHeight || window.innerHeight;
+    FH = wrap.clientHeight || window.innerHeight;
+    TOP = Math.round(FH * 0.42);      // ऊपर का आधा हिस्सा: हिलती हुई रिंग
+    H = FH - TOP;                      // नीचे का आधा हिस्सा: पाँच एजेंट का ऑफ़िस
     c.width = Math.round(W * dpr);
-    c.height = Math.round(H * dpr);
+    c.height = Math.round(FH * dpr);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
   function homeActive() {
@@ -180,7 +175,7 @@ function kalmexCanvas() {
     else if (type === 'clip') { g.rect(-6, -7, 12, 14); g.moveTo(-3, 0); g.lineTo(-1, 2); g.lineTo(3, -2); g.stroke(); }
     g.restore();
   }
-  const ICONS = ['wave', 'code', 'shield', 'cam', 'clap', 'lens', 'phone', 'gear', 'gear2', 'globe', 'chart', 'clip'];
+  const ICONS = ['wave', 'code', 'lens', 'phone', 'globe'];
   function beam(a, b, p, col, alpha) {
     const x = lerp(a[0], b[0], p), y = lerp(a[1], b[1], p);
     const gr = g.createLinearGradient(a[0], a[1], x, y);
@@ -213,30 +208,54 @@ function kalmexCanvas() {
     desk(mx, my, 150, 1);
     monitor(mx + 22, my - 36, 46, 34, CYAN, phase === 'work' ? clamp(el / PH.work, 0, 1) : 0, t, phase === 'work');
     paperStack(mx - 62, my - 4, 4);
-    text('JARVIS · मालिक', mx, my + 40, 10, rgba(CYAN, 0.8), 600, 'center', 0.6);
+    text('मालिक', mx, my + 40, 10, rgba(CYAN, 0.8), 600, 'center', 0.6);
   }
 
   // हर इंसान की जगह और स्थिति
-  function humanState(i, el, ph, desk, room, boss) {
+  // कागज़ देने के लिए पड़ोसी की मेज़ तक चलना और लौटना। बाकी समय अपनी मेज़ पर बैठना।
+  function humanState(i, el, ph, desk, tgt) {
     const dx = desk[0], dy = desk[1];
-    const at = (p, q, k, carry) => ({x: lerp(p[0], q[0], k), y: lerp(p[1], q[1], k), walk: true, step: (el - (el - 0)) * 0, carry: carry, away: true});
-    if (ph === 'assign') {
-      const e = el - i * 0.15;
-      if (e < 0) return {x: dx, y: dy, sit: true, away: false};
-      if (e < WALK) return {x: lerp(dx, room[0], e / WALK), y: lerp(dy, room[1], e / WALK), walk: true, step: e * 9, carry: false, away: true};
-      if (e < WALK + HOLD) return {x: room[0], y: room[1], walk: false, carry: false, away: true};
-      if (e < 2 * WALK + HOLD) { const k = (e - WALK - HOLD) / WALK; return {x: lerp(room[0], dx, k), y: lerp(room[1], dy, k), walk: true, step: e * 9, carry: true, away: true}; }
-      return {x: dx, y: dy, sit: true, away: false};
+    const sit = {x: dx, y: dy, sit: true, away: false};
+    if (ph !== 'assign' && ph !== 'report') return sit;
+    const e = el - i * 0.18;
+    if (e < 0) return sit;
+    if (e < WALK) return {x: lerp(dx, tgt[0], e / WALK), y: lerp(dy, tgt[1], e / WALK), walk: true, step: e * 9, carry: true, away: true};
+    if (e < WALK + HOLD) return {x: tgt[0], y: tgt[1], walk: false, carry: false, away: true};
+    if (e < 2 * WALK + HOLD) { const k = (e - WALK - HOLD) / WALK; return {x: lerp(tgt[0], dx, k), y: lerp(tgt[1], dy, k), walk: true, step: e * 9, carry: false, away: true}; }
+    return sit;
+  }
+
+  // ऊपर की हिलती हुई रिंग: कई पतली परतें, हर परत थोड़ी अलग लहर में
+  function drawRing(t) {
+    const cx = W / 2, cy = TOP * 0.56, R = Math.min(W * 0.30, TOP * 0.30);
+    const bg = g.createRadialGradient(cx, cy, R * 0.2, cx, cy, Math.max(W, TOP) * 0.85);
+    bg.addColorStop(0, '#0d2323'); bg.addColorStop(1, '#050c10');
+    g.fillStyle = bg; g.fillRect(0, 0, W, TOP);
+    // बीच की बिंदियों की रेखा
+    for (let i = 0; i < 26; i++) {
+      g.fillStyle = rgba(CYAN, 0.10 + 0.06 * Math.sin(t * 1.4 + i));
+      g.fillRect(W * 0.1 + i * (W * 0.8 / 26), cy, 2, 2);
     }
-    if (ph === 'report') {
-      const e = el - i * 0.12;
-      if (e < 0) return {x: dx, y: dy, sit: true, away: false};
-      if (e < WALK) return {x: lerp(dx, boss[0], e / WALK), y: lerp(dy, boss[1], e / WALK), walk: true, step: e * 9, carry: true, away: true};
-      if (e < WALK + HOLD) return {x: boss[0], y: boss[1], walk: false, carry: false, away: true};
-      if (e < 2 * WALK + HOLD) { const k = (e - WALK - HOLD) / WALK; return {x: lerp(boss[0], dx, k), y: lerp(boss[1], dy, k), walk: true, step: e * 9, carry: false, away: true}; }
-      return {x: dx, y: dy, sit: true, away: false};
+    const layers = 14, steps = 140;
+    g.save();
+    for (let k = 0; k < layers; k++) {
+      g.beginPath();
+      for (let i = 0; i <= steps; i++) {
+        const a = i / steps * TAU;
+        const w = 1 + 0.11 * Math.sin(3 * a + t * 0.9 + k * 0.12) + 0.07 * Math.sin(5 * a - t * 1.25 + k * 0.2) + 0.035 * Math.sin(8 * a + t * 2.0 + k * 0.05);
+        const r = R * w * (1 + k * 0.004);
+        const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r * 0.92;
+        if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
+      }
+      g.closePath();
+      const main = k === 7;
+      g.shadowColor = 'rgba(60,240,220,0.9)';
+      g.shadowBlur = main ? 20 : 0;
+      g.strokeStyle = main ? 'rgba(90,255,235,0.95)' : 'rgba(70,225,210,' + (0.10 + 0.05 * Math.sin(t + k)).toFixed(3) + ')';
+      g.lineWidth = main ? 3 : 1;
+      g.stroke();
     }
-    return {x: dx, y: dy, sit: true, away: false};
+    g.restore();
   }
 
   function frame(ms) {
@@ -246,14 +265,22 @@ function kalmexCanvas() {
     document.body.classList.toggle('kx-nobar', home);
     wrap.style.visibility = home ? 'visible' : 'hidden';
     if (!home || document.hidden) return;
-    if (!W || Math.abs(W - (wrap.clientWidth || W)) > 1) fit();
+    if (!W || Math.abs(W - (wrap.clientWidth || W)) > 1 || Math.abs(FH - (wrap.clientHeight || FH)) > 1) fit();
 
     const t = ms / 1000;
     let el = t - ps;
     if (el > PH[phase]) { phase = NEXT[phase]; ps = t; el = 0; }
 
-    g.clearRect(0, 0, W, H);
-    g.fillStyle = '#020B18'; g.fillRect(0, 0, W, H);
+    g.clearRect(0, 0, W, FH);
+    g.fillStyle = '#020B18'; g.fillRect(0, 0, W, FH);
+    drawRing(t);
+    text('J.A.R.V.I.S', W / 2, 22, 14, rgba(CYAN, 0.9), 600, 'center', 6);
+    if (dateTxt) text(dateTxt, W / 2, 40, 10.5, 'rgba(200,220,235,0.6)', 400, 'center', 0.5);
+    g.strokeStyle = rgba(CYAN, 0.35); g.lineWidth = 1;
+    g.beginPath(); g.moveTo(0, TOP); g.lineTo(W, TOP); g.stroke();
+    g.save();
+    g.beginPath(); g.rect(0, TOP, W, H); g.clip();
+    g.translate(0, TOP);
 
     // दीवार और फ़र्श
     const hz = H * 0.56;
@@ -270,55 +297,56 @@ function kalmexCanvas() {
     for (let i = -4; i <= 12; i++) { g.beginPath(); g.moveTo(W / 2, hz); g.lineTo(W * (i / 8), H); g.stroke(); }
     for (let k = 1; k < 8; k++) { const y = hz + (H - hz) * Math.pow(k / 8, 1.6); g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
 
-    text('J.A.R.V.I.S', W / 2, H * 0.022, 14, rgba(CYAN, 0.9), 600, 'center', 6);
-    if (dateTxt) text(dateTxt, W / 2, H * 0.022 + 16, 10.5, 'rgba(200,220,235,0.6)', 400, 'center', 0.5);
 
-    const my = H * 0.25, mx = W * 0.25;
-    const hx = W * 0.78, hy = my + 6;
-    const room = [hx - 56, hy + 22];      // कागज़ कमरे के सामने खड़े होने की जगह
-    const boss = [mx + 100, my + 24];     // मालिक की मेज़ के बगल में रिपोर्ट देने की जगह
-
-    // मालिक से कमरे तक संदेश (काम बाँटना)
-    if (phase === 'assign') beam([mx + 10, my - 6], [hx - 4, hy - 6], clamp(el / 1.2, 0, 1), CYAN, 0.9);
-    if (phase === 'report') beam([mx + 10, my - 6], [hx - 4, hy - 6], 1, CYAN, 0.12);
-
-    paperRoom(hx, hy, t, phase === 'assign');
-    bossDesk(mx, my, t, el);
     plant(W * 0.02 + 10, H * 0.46, 1.2);
     plant(W - 12, H * 0.46, 1.2);
 
-    const cols = 4, rowsY = [0.50, 0.665, 0.83];
-    const pos = AG.map((a, i) => [W * (0.125 + (i % cols) * 0.25), H * rowsY[Math.floor(i / cols)]]);
+    // 5 एजेंट: ऊपर 3, नीचे 2
+    const pos = [[W * 0.18, H * 0.34], [W * 0.50, H * 0.34], [W * 0.82, H * 0.34], [W * 0.34, H * 0.68], [W * 0.66, H * 0.68]];
+    const target = i => {
+      const n = phase === 'assign' ? (i + 1) % AG.length : (i + AG.length - 1) % AG.length;
+      return [pos[n][0] + 28, pos[n][1] + 22];
+    };
 
-    // मेज़ें और मेज़ पर बैठे इंसान (जो अभी मेज़ पर हैं)
+    // मेज़ें, बैठे इंसान और उनके पैर
     AG.forEach((a, i) => {
       const sx = pos[i][0], sy = pos[i][1], rgb = rgbOf(a.col);
-      const st = humanState(i, el, phase, [sx - 14, sy], room, boss);
+      const st = humanState(i, el, phase, [sx - 14, sy], target(i));
       const prog = phase === 'work' ? clamp((el - 0.4 - i * 0.1) / (PH.work - 1.2), 0, 1)
         : (phase === 'report' || phase === 'done') ? 1 : 0;
       const working = phase === 'work' && prog < 1;
       chair(sx - 4, sy + 4, 0.9);
       if (!st.away) human(sx - 14, sy, 0.9, a.col, i, {sit: true, typing: working, tt: t});
       desk(sx, sy, 86, 0.9);
+      if (!st.away) {
+        // मेज़ के नीचे दिखते पैर: घुटने से नीचे की टाँगें और ज़मीन की तरफ़ देखते जूते
+        const lx = sx - 14, k = 0.9;
+        g.lineCap = 'round';
+        for (const off of [2, 11]) {
+          g.strokeStyle = '#2b3a52'; g.lineWidth = 4.5 * k;
+          g.beginPath(); g.moveTo(lx + off * k, sy + 9 * k); g.lineTo(lx + off * k, sy + 27 * k); g.stroke();
+          g.fillStyle = '#10161f';
+          g.beginPath(); g.ellipse(lx + (off + 1.5) * k, sy + 29 * k, 5 * k, 2.8 * k, 0, 0, TAU); g.fill();
+        }
+      }
       monitor(sx + 14, sy - 28, 34, 24, rgb, prog, t, working);
       paperStack(sx + 30, sy - 2, 2 + (i % 3));
       plant(sx - 44, sy - 6, 0.6);
-      icon(ICONS[i], sx - 14, sy - 78, 1, rgb);
-      text(a.name, sx, sy + 28, 11, rgba(CYAN, 0.9), 600, 'center', 0.4);
-      if (phase === 'assign' || phase === 'work') text(a.task, sx, sy + 42, 9.5, rgba(rgb, 0.95), 500, 'center', 0);
+      icon(ICONS[i], sx - 14, sy - 64, 1, rgb);
+      text(a.name, sx, sy + 44, 11, rgba(CYAN, 0.9), 600, 'center', 0.4);
+      if (phase === 'assign' || phase === 'work') text(a.task, sx, sy + 58, 9.5, rgba(rgb, 0.95), 500, 'center', 0);
     });
 
-    // चलते हुए इंसान (मेज़ ↔ कमरा, मेज़ ↔ मालिक)
+    // चलते हुए इंसान (पूरे पैरों के साथ)
     AG.forEach((a, i) => {
       const sx = pos[i][0], sy = pos[i][1];
-      const st = humanState(i, el, phase, [sx - 14, sy], room, boss);
+      const st = humanState(i, el, phase, [sx - 14, sy], target(i));
       if (!st.away) return;
       human(st.x, st.y, 0.9, a.col, i, {sit: false, walk: !!st.walk, step: st.step || 0, carry: !!st.carry, tt: t});
     });
 
     // ऊपर का संदेश
-    const cnt = AG.filter((_, i) => phase === 'report' && el - i * 0.12 >= WALK).length;
-    const bt = phase === 'report' ? 'रिपोर्ट मालिक तक: ' + cnt + '/' + AG.length : TXT[phase];
+    const bt = TXT[phase];
     g.font = '600 13px system-ui,"Noto Sans Devanagari",Roboto,sans-serif';
     const bw = Math.min(W - 24, g.measureText(bt).width + 28);
     const cx = W / 2;
@@ -326,7 +354,8 @@ function kalmexCanvas() {
     g.strokeStyle = rgba(GOLD, 0.7); g.lineWidth = 1; g.stroke();
     text(bt, cx, H * 0.12 + 16, 13, '#ffffff', 600, 'center', 0);
 
-    text('मालिक · कागज़ कमरा · 12 लोग · अपने-आप चलता है', W / 2, H * 0.955, 10, 'rgba(200,220,235,0.5)', 400, 'center', 0.3);
+    text('5 एजेंट · 24 घंटे अपने-आप चलता है', W / 2, H * 0.955, 10, 'rgba(200,220,235,0.5)', 400, 'center', 0.3);
+    g.restore();
   }
 
   window.addEventListener('resize', fit);
