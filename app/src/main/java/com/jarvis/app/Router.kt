@@ -376,6 +376,28 @@ class Router(private val s: JarvisService) {
                 s.say("चला दिया", true)
             }
 
+            has(cmd, "याद रख", "याद कर लो", "डायरी में लिख") && Agents.target(cmd) >= 0 -> {
+                val who = Agents.target(cmd)
+                val drop = listOf("याद", "रखो", "रख", "कर", "लो", "डायरी", "में", "लिख", "लिखो", "यह", "ये", "कि", "जार्विस", "जारविस", "ज़ोया", "जोया", "लिया", "लीया", "स्टोन", "माया", "zoya", "liya", "stone", "maya", "सुनो", "ध्यान", "से")
+                val fact = stripWords(cmd, drop.map { norm(it) })
+                if (fact.isBlank()) s.say("क्या याद रखूँ?", true)
+                else if (AgentBrain.addFact(ctx, who, fact)) s.say(Agents.list[who].name + " ने अपनी डायरी में लिख लिया: " + fact, true)
+                else s.say("यह बात पहले से लिखी है", true)
+            }
+
+            has(cmd, "डायरी सुनाओ", "डायरी पढ़ो", "क्या याद है", "तुम्हें क्या याद") && Agents.target(cmd) >= 0 -> {
+                val who = Agents.target(cmd)
+                val f = AgentBrain.facts(ctx, who)
+                if (f.isEmpty()) s.say(Agents.list[who].name + " की डायरी खाली है", true)
+                else s.say(Agents.list[who].name + " को याद है: " + f.takeLast(5).joinToString(". "), true)
+            }
+
+            has(cmd, "डायरी मिटाओ", "डायरी साफ़", "सब भूल जाओ") && Agents.target(cmd) >= 0 -> {
+                val who = Agents.target(cmd)
+                AgentBrain.clearFacts(ctx, who)
+                s.say(Agents.list[who].name + " की डायरी मिटा दी", true)
+            }
+
             has(cmd, "याद की हुई बातें साफ", "याद साफ", "मेमोरी साफ") -> {
                 AppSettings.clearMemory()
                 s.say("याद की हुई सारी बातें मिटा दीं", true)

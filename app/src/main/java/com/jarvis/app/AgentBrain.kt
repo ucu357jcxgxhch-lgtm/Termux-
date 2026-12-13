@@ -39,6 +39,34 @@ object AgentBrain {
 
     private fun prefs(ctx: Context, i: Int) = ctx.getSharedPreferences("agent_mem_$i", Context.MODE_PRIVATE)
 
+    // ---- पक्की डायरी: मालिक की बताई बातें, जो हमेशा याद रहती हैं ----
+    private const val MAX_FACTS = 50
+
+    fun facts(ctx: Context, i: Int): List<String> {
+        val arr = try { JSONArray(prefs(ctx, i).getString("f", "[]")) } catch (e: Exception) { JSONArray() }
+        return (0 until arr.length()).map { arr.getString(it) }
+    }
+
+    fun factCount(ctx: Context, i: Int): Int = facts(ctx, i).size
+
+    // बात जुड़ गई तो true, पहले से थी तो false
+    fun addFact(ctx: Context, i: Int, text: String): Boolean {
+        val t = text.trim().take(300)
+        if (t.isBlank()) return false
+        val list = facts(ctx, i).toMutableList()
+        if (list.contains(t)) return false
+        list.add(t)
+        while (list.size > MAX_FACTS) list.removeAt(0)
+        val arr = JSONArray()
+        list.forEach { arr.put(it) }
+        prefs(ctx, i).edit().putString("f", arr.toString()).apply()
+        return true
+    }
+
+    fun clearFacts(ctx: Context, i: Int) {
+        prefs(ctx, i).edit().remove("f").apply()
+    }
+
     private fun load(ctx: Context, i: Int): JSONArray =
         try { JSONArray(prefs(ctx, i).getString("m", "[]")) } catch (e: Exception) { JSONArray() }
 
@@ -65,7 +93,7 @@ object AgentBrain {
                 .put("parts", JSONArray().put(JSONObject().put("text", text)))
         )
         val body = JSONObject()
-            .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", personas[i] + COMMON))))
+            .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", personas[i] + COMMON + diaryText(ctx, i)))))
             .put("contents", contents)
             .put("generationConfig", JSONObject().put("maxOutputTokens", 700))
             .toString()
@@ -94,6 +122,13 @@ object AgentBrain {
             }
         }
         return "सोच नहीं पाया, थोड़ी देर बाद फिर बोलिए"
+    }
+
+    // डायरी की बातें सिस्टम निर्देश में जुड़ती हैं, ताकि एजेंट उन्हें सच मानकर जवाब दे
+    private fun diaryText(ctx: Context, i: Int): String {
+        val f = facts(ctx, i)
+        if (f.isEmpty()) return ""
+        return "\nमालिक ने तुम्हें ये बातें हमेशा याद रखने को कहा है, इन्हें सच मानो:\n" + f.joinToString("\n") { "- $it" }
     }
 
     private fun remember(ctx: Context, i: Int, old: JSONArray, user: String, reply: String) {

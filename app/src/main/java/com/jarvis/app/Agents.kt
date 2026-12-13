@@ -46,6 +46,25 @@ object Agents {
         s.say("${a.name} हाज़िर है$line", true)
     }
 
+    // वाक्य में जिस एजेंट का नाम हो उसका नंबर (0 से 4), नहीं हो तो -1।
+    // जार्विस का नाम हर कमांड में आता है, इसलिए उसे यहाँ नहीं गिनते।
+    fun find(cmd: String): Int {
+        val names = listOf(
+            1 to listOf("ज़ोया", "जोया", "zoya"),
+            2 to listOf("लिया", "लीया", "liya"),
+            3 to listOf("स्टोन", "stone"),
+            4 to listOf("माया", "maya")
+        )
+        for ((idx, words) in names) if (has(cmd, *words.toTypedArray())) return idx
+        return -1
+    }
+
+    // कमांड में नाम वाला एजेंट, वरना जिससे बात चल रही है वह
+    fun target(cmd: String): Int {
+        val n = find(cmd)
+        return if (n >= 0) n else active
+    }
+
     // एजेंट से बात बंद
     fun close() {
         active = -1
