@@ -250,7 +250,8 @@ function pageSettings() {
     ...grp('AI सेटिंग', [
       row('🔑', 'कनेक्शन', 'Groq और Gemini की चाबी', keys == 2 ? pill('दोनों ✓', true) : h('span', {class: 'pill'}, 'चाबी डालो'), () => { sub = 'keys'; render(); }),
       row('🗣️', 'आवाज़ और भाषा', 'जवाब की आवाज़, मेरी आवाज़', null, () => { sub = 'voice'; render(); }),
-      row('💾', 'चैट और याददाश्त', c.memoryCount + ' बातें याद हैं', null, () => { sub = 'memory'; render(); })]),
+      row('💾', 'चैट और याददाश्त', c.memoryCount + ' बातें याद हैं', null, () => { sub = 'memory'; render(); }),
+      row('🤖', 'एजेंट', 'पाँच एजेंट, उनके दिमाग और डिज़ाइन', null, () => { sub = 'agents'; render(); })]),
     ...grp('ऐप सेटिंग', [
       row('🎨', 'रूप-रंग', 'फ़ोटो, गोला, किनारे की रोशनी', null, () => { sub = 'look'; render(); }),
       row('⌨️', 'वॉइस कीबोर्ड', 'किसी भी ऐप में बोलकर लिखना', p.access ? pill('चालू ✓', true) : h('span', {class: 'pill'}, 'चालू करो'), () => { sub = 'keyboard'; render(); }),
@@ -262,7 +263,7 @@ function pageSettings() {
 
 function pageSub(name) {
   const s = st(), p = s.perms, c = s.settings, m = s.models;
-  const titles = {keys: 'कनेक्शन', voice: 'आवाज़ और भाषा', memory: 'चैट और याददाश्त', look: 'रूप-रंग', keyboard: 'वॉइस कीबोर्ड', phone: 'फ़ोन कंट्रोल', lock: 'सिर्फ़ मेरी आवाज़ और चेहरा', about: 'अपडेट और जानकारी'};
+  const titles = {keys: 'कनेक्शन', voice: 'आवाज़ और भाषा', memory: 'चैट और याददाश्त', agents: 'एजेंट', look: 'रूप-रंग', keyboard: 'वॉइस कीबोर्ड', phone: 'फ़ोन कंट्रोल', lock: 'सिर्फ़ मेरी आवाज़ और चेहरा', about: 'अपडेट और जानकारी'};
   const w = h('div', {}, h('div', {class: 'top'}, h('button', {class: 'back', onclick: () => { sub = null; render(); }}, '←'), h('h1', {}, titles[name])));
   const add = (...x) => w.append(...x.filter(Boolean));
   if (name === 'keys') {
@@ -284,6 +285,18 @@ function pageSub(name) {
     add(h('div', {class: 'card'}, mem.length ? mem.slice(-30).reverse().map(x => h('div', {class: 'row'}, h('div', {class: 't'}, h('b', {}, x)))) : h('div', {class: 'empty'}, 'कुछ याद नहीं। कहिए: "याद रखो ..."')),
       h('button', {class: 'btn warn', onclick: () => { A.clearMemory(); toast('याद साफ़'); render(); }}, 'याद की बातें साफ़ करो'),
       h('button', {class: 'btn warn', onclick: () => { A.clearHistory(); toast('चैट साफ़'); }}, 'चैट साफ़ करो'));
+  } else if (name === 'agents') {
+    const AGS = [
+      ['जार्विस', 'मुख्य सहायक · योजना और काम बाँटना'],
+      ['ज़ोया', 'रचनात्मक · शायरी, कहानी, कविता'],
+      ['लिया', 'खोज · जानकारी और तुलना'],
+      ['स्टोन', 'कोडर · ऐप और वेबसाइट'],
+      ['माया', 'साथी · दिनचर्या और हौसला']];
+    add(h('p', {class: 'sub'}, 'हर एजेंट का अपना दिमाग और अपनी अलग याददाश्त है। बोलिए "पहला नंबर को ओपन करो", फिर जो बोलेंगे वह उसी से बात होगी। "लिया, यह याद रखो ..." कहने पर बात उसकी डायरी में हमेशा के लिए लिख जाती है। "एजेंट बंद" से बात ख़त्म।'),
+      ...AGS.map((a, i) => h('div', {class: 'card'},
+        h('img', {src: 'agents/' + (i + 1) + '.jpg', style: 'width:100%;border-radius:10px;display:block'}),
+        row('🧠', a[0], a[1] + ' · याद: ' + (A.agentMemoryCount ? A.agentMemoryCount(i + 1) : 0) + ' बातें · डायरी: ' + (A.agentFactCount ? A.agentFactCount(i + 1) : 0), null, () => { if (window.kxOpen) kxOpen(i + 1); }),
+        h('button', {class: 'btn warn', onclick: () => { if (A.clearAgentMemory) A.clearAgentMemory(i + 1); toast(a[0] + ' की यादें साफ़'); render(); }}, 'यादें साफ़ करो'))));
   } else if (name === 'look') {
     const ph = !!A.getPhoto();
     add(h('div', {class: 'card'}, row('👧', 'लड़की वाली फ़ोटो', 'होम पर यही दिखेगी', c.avatar === 'girl' ? pill('चुना ✓', true) : h('span', {class: 'pill'}, 'चुनो'), () => { A.setStr('avatar', 'girl'); render(); }),
