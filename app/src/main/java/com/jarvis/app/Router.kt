@@ -224,6 +224,19 @@ class Router(private val s: JarvisService) {
             rule != null -> runRule(rule)
 
             has(cmd, "ओपन", "खोलो", "खोल दो", "बुलाओ") && has(cmd, "8 वाले", "आठ वाले", "8 को", "आठ को", "8 नंबर", "आठ नंबर") -> s.say(Agents.missing(), true)
+            has(cmd, "ऐप", "एप", "app", "एप्लीकेशन") && has(cmd, "बनाओ", "बना दो", "बनाना", "बनवाओ") && has(cmd, "एंड्रॉयड", "एंड्रॉइड", "android", "मोबाइल", "फ़ोन", "फोन", "नया") -> {
+                val words = listOf("एंड्रॉयड", "एंड्रॉइड", "android", "ऐप", "एप", "app", "एप्लीकेशन", "बनाओ", "बना", "दो", "बनाना", "बनवाओ", "एक", "मेरा", "मेरी", "की", "के", "लिए", "नया", "मोबाइल", "jarvis", "जार्विस")
+                val idea = stripWords(cmd, words).ifBlank { "एक साधारण काउंटर ऐप" }
+                if (AppSettings.githubToken.isBlank()) {
+                    s.say("पहले सेटिंग के कनेक्शन में GitHub टोकन डालिए", true)
+                } else {
+                    s.say("ठीक है, ऐप बना रहा हूँ। पाँच-दस मिनट लगेंगे", true)
+                    Thread {
+                        val err = AppBuilder.build(ctx, idea) { m -> s.say(m, true) }
+                        if (err != null) s.say(err, true) else s.say("ऐप बन गया, इंस्टॉल की खिड़की खुल गई", true)
+                    }.start()
+                }
+            }
             has(cmd, "वेबसाइट", "वेब साइट", "website") && has(cmd, "बनाओ", "बना दो", "बनाना", "बनवाओ") -> {
                 val words = listOf("वेबसाइट", "वेब", "साइट", "बनाओ", "बना", "दो", "बनाना", "बनवाओ", "एक", "मेरी", "की", "के", "लिए", "jarvis", "जार्विस")
                 val idea = stripWords(cmd, words).ifBlank { "एक साधारण परिचय पेज" }

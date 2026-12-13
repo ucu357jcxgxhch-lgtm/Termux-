@@ -34,6 +34,10 @@ object AppSettings {
         get() = str("gemini_key", "")
         set(v) = putStr("gemini_key", v.trim())
 
+    var githubToken: String
+        get() = str("github_token", "")
+        set(v) = putStr("github_token", v.trim())
+
     // ---- चालू / बंद ----
     var alwaysOn: Boolean
         get() = bool("always_on", true)

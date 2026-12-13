@@ -80,6 +80,7 @@ class WebBridge(private val a: MainActivity) {
         val s = JSONObject()
         s.put("groqSet", AppSettings.groqKey.isNotBlank())
         s.put("geminiSet", AppSettings.geminiKey.isNotBlank())
+        s.put("githubSet", AppSettings.githubToken.isNotBlank())
         s.put("alwaysOn", AppSettings.alwaysOn)
         s.put("onlineVoice", AppSettings.onlineVoice)
         s.put("voiceLock", AppSettings.voiceLock)
@@ -183,6 +184,7 @@ class WebBridge(private val a: MainActivity) {
         when (key) {
             "groqKey" -> AppSettings.groqKey = v
             "geminiKey" -> AppSettings.geminiKey = v
+            "githubToken" -> AppSettings.githubToken = v
             "avatar" -> JarvisBus.setAvatar(v)
             "termuxDir" -> AppSettings.termuxDir = v
         }
@@ -192,6 +194,7 @@ class WebBridge(private val a: MainActivity) {
     fun getStr(key: String): String = when (key) {
         "groqKey" -> AppSettings.groqKey
         "geminiKey" -> AppSettings.geminiKey
+        "githubToken" -> AppSettings.githubToken
         else -> ""
     }
 
