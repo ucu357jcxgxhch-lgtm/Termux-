@@ -5,6 +5,9 @@ package com.jarvis.app
 object Agents {
     data class Agent(val num: Int, val name: String, val lines: List<String> = emptyList())
 
+    // जिस एजेंट से अभी बात चल रही है (-1 = कोई नहीं)
+    @Volatile var active: Int = -1
+
     val list = listOf(
         Agent(
             1, "जार्विस", listOf(
@@ -37,9 +40,16 @@ object Agents {
     // एजेंट खोलो: वेब पेज में उसका इंटरफ़ेस पूरी स्क्रीन पर आएगा, और शायरी हो तो सुनाएगा
     fun open(s: JarvisService, index: Int) {
         val a = list[index]
+        active = index
         JarvisBus.jsRunner?.invoke("kxOpen(${a.num})")
         val line = if (a.lines.isEmpty()) "" else ". " + a.lines.random()
         s.say("${a.name} हाज़िर है$line", true)
+    }
+
+    // एजेंट से बात बंद
+    fun close() {
+        active = -1
+        JarvisBus.jsRunner?.invoke("kxClose()")
     }
 
     // सब एजेंट बुलाने पर जवाब

@@ -473,7 +473,19 @@ class Router(private val s: JarvisService) {
                 openSettingsScreen(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)
             }
 
-            ProCommands.handle(ctx, s, cmd) -> {
+            has(cmd, "एजेंट बंद", "बातचीत बंद", "एजेंट से बात बंद", "एजेंट को जाने दो") -> {
+                Agents.close()
+                s.say("ठीक है, एजेंट बंद कर दिया", true)
+            }
+
+            has(cmd, "यादें मिटाओ", "याददाश्त मिटाओ", "एजेंट की याद मिटाओ") && Agents.active >= 0 -> {
+                AgentBrain.clear(ctx, Agents.active)
+                s.say(Agents.list[Agents.active].name + " की यादें मिटा दीं", true)
+            }
+
+            has(cmd, "पैकेज", "package") && has(cmd, "इंस्टॉल", "install", "इनस्टॉल") -> installPackages(cmd)
+
+            (ProCommands.handle(ctx, s, cmd) || ProCommands2.handle(ctx, s, cmd)) -> {
             }
 
             has(cmd, "खोलो", "खोल दो", "चालू करो", "open") -> openByName(cmd)
@@ -564,6 +576,28 @@ class Router(private val s: JarvisService) {
         s.say(if (acc.clickText("Like")) "लाइक कर दिया" else "लाइक का बटन नहीं मिला", true)
     }
 
+    // "पैकेज इंस्टॉल करो git" या "पैकेज इंस्टॉल करो पाइथन": Termux में pkg install
+    private fun installPackages(cmd: String) {
+        val spoken = mapOf(
+            "पाइथन" to "python", "पायथन" to "python", "गिट" to "git", "नैनो" to "nano", "वीम" to "vim",
+            "कर्ल" to "curl", "वगेट" to "wget", "नोडजेएस" to "nodejs", "नोड" to "nodejs", "जावा" to "openjdk-17",
+            "रूबी" to "ruby", "गो" to "golang", "रस्ट" to "rust", "एफएफएमपीईजी" to "ffmpeg", "टर्मक्स" to "termux-api",
+            "टीमक्स" to "termux-api", "एसएसएच" to "openssh", "ज़िप" to "zip", "जिप" to "zip", "अनजिप" to "unzip",
+            "htop" to "htop", "एचटॉप" to "htop", "टमक्स" to "tmux", "ट्मक्स" to "tmux", "क्लैंग" to "clang", "मेक" to "make"
+        )
+        val drop = listOf("पैकेज", "package", "इंस्टॉल", "इनस्टॉल", "install", "करो", "कर", "दो", "जार्विस", "jarvis", "का", "को", "ये", "यह", "और", "भी")
+        val names = stripWords(cmd, drop.map { norm(it) }).split(" ")
+            .map { w -> spoken.entries.firstOrNull { norm(it.key) == w }?.value ?: w }
+            .filter { it.matches(Regex("^[a-z0-9][a-z0-9+._-]{0,39}$")) }
+            .distinct()
+        if (names.isEmpty()) {
+            s.say("कौन सा पैकेज इंस्टॉल करूँ? उसका अंग्रेज़ी नाम बोलिए, जैसे git या python", true)
+            return
+        }
+        val list = names.joinToString(" ")
+        termux("pkg install", "pkg install -y $list", "ठीक है, $list इंस्टॉल कर रहा हूँ")
+    }
+
     private fun fallback(raw: String, cmd: String) {
         val answer = Calc.answer(raw.lowercase(Locale.getDefault()).trim())
         if (answer != null) {
@@ -577,10 +611,16 @@ class Router(private val s: JarvisService) {
             return
         }
 
-        if (has(cmd, "जार्विस", "जारविस", "जार्वीस", "jarvis", "hello", "हेलो", "सुनो")) {
+        val ag = Agents.active
+        if (ag >= 0) {
+            val key = AppSettings.geminiKey
+            Thread {
+                s.say(AgentBrain.think(ctx, key, ag, raw), false)
+            }.start()
+        } else if (has(cmd, "जार्विस", "जारविस", "जार्वीस", "jarvis", "hello", "हेलो", "सुनो")) {
             s.say("हाँ हूँ", true)
         } else {
-            s.say("मुझे यह समझ नहीं आया", true)
+            s.say("यह कमांड अभी नहीं है", true)
         }
     }
 

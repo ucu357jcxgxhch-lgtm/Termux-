@@ -142,6 +142,14 @@ class WebBridge(private val a: MainActivity) {
     @JavascriptInterface
     fun clearMemory() = AppSettings.clearMemory()
 
+    @JavascriptInterface
+    fun clearAgentMemory(n: Int) {
+        if (n in 1..5) AgentBrain.clear(a, n - 1)
+    }
+
+    @JavascriptInterface
+    fun agentMemoryCount(n: Int): Int = if (n in 1..5) AgentBrain.memoryCount(a, n - 1) else 0
+
     // ---- सेटिंग लिखना (सिर्फ़ तय नाम) ----
 
     @JavascriptInterface
