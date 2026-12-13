@@ -270,7 +270,9 @@ function pageSub(name) {
     add(h('p', {class: 'sub'}, 'चाबियाँ सिर्फ़ इसी फ़ोन में रहती हैं, कहीं और नहीं जातीं।'),
       keyBlock('Groq चाबी (तेज़ और सही सुनने के लिए)', 'groqKey', c.groqSet, 'https://console.groq.com/keys', 'Groq की चाबी बनाओ'),
       h('div', {style: 'height:12px'}),
-      keyBlock('Gemini चाबी (आवाज़ और फ़ोटो के लिए)', 'geminiKey', c.geminiSet, 'https://aistudio.google.com/apikey', 'Gemini की चाबी बनाओ'));
+      keyBlock('Gemini चाबी (आवाज़ और फ़ोटो के लिए)', 'geminiKey', c.geminiSet, 'https://aistudio.google.com/apikey', 'Gemini की चाबी बनाओ'),
+      h('div', {style: 'height:12px'}),
+      keyBlock('GitHub टोकन (बोलकर ऐप बनाने के लिए)', 'githubToken', c.githubSet, 'https://github.com/settings/personal-access-tokens/new', 'GitHub टोकन बनाओ'));
   } else if (name === 'voice') {
     add(h('div', {class: 'card'}, toggle('🌐', 'ऑनलाइन आवाज़ (Gemini)', 'अच्छी आवाज़, नेट चाहिए', 'onlineVoice', c.onlineVoice),
       stepper('आवाज़ की ऊँचाई', 'volume', c.volume, 0, 100, 10, '%')),
@@ -292,10 +294,10 @@ function pageSub(name) {
       ['लिया', 'खोज · जानकारी और तुलना'],
       ['स्टोन', 'कोडर · ऐप और वेबसाइट'],
       ['माया', 'साथी · दिनचर्या और हौसला']];
-    add(h('p', {class: 'sub'}, 'हर एजेंट का अपना दिमाग और अपनी अलग याददाश्त है। बोलिए "पहला नंबर को ओपन करो", फिर जो बोलेंगे वह उसी से बात होगी। "एजेंट बंद" बोलने पर बात ख़त्म।'),
+    add(h('p', {class: 'sub'}, 'हर एजेंट का अपना दिमाग और अपनी अलग याददाश्त है। बोलिए "पहला नंबर को ओपन करो", फिर जो बोलेंगे वह उसी से बात होगी। "लिया, यह याद रखो ..." कहने पर बात उसकी डायरी में हमेशा के लिए लिख जाती है। "एजेंट बंद" से बात ख़त्म।'),
       ...AGS.map((a, i) => h('div', {class: 'card'},
         h('img', {src: 'agents/' + (i + 1) + '.jpg', style: 'width:100%;border-radius:10px;display:block'}),
-        row('🧠', a[0], a[1] + ' · याद: ' + (A.agentMemoryCount ? A.agentMemoryCount(i + 1) : 0) + ' बातें', null, () => { if (window.kxOpen) kxOpen(i + 1); }),
+        row('🧠', a[0], a[1] + ' · याद: ' + (A.agentMemoryCount ? A.agentMemoryCount(i + 1) : 0) + ' बातें · डायरी: ' + (A.agentFactCount ? A.agentFactCount(i + 1) : 0), null, () => { if (window.kxOpen) kxOpen(i + 1); }),
         h('button', {class: 'btn warn', onclick: () => { if (A.clearAgentMemory) A.clearAgentMemory(i + 1); toast(a[0] + ' की यादें साफ़'); render(); }}, 'यादें साफ़ करो'))));
   } else if (name === 'look') {
     const ph = !!A.getPhoto();
