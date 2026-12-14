@@ -313,8 +313,9 @@ class Router(private val s: JarvisService) {
 
             has(cmd, "टॉर्च बंद", "टॉर्च ऑफ", "टॉर्च बुझाओ", "लाइट बंद", "torch off", "flashlight off") -> torch(false)
 
-            has(cmd, "हेलो", "हैलो", "हाय", "नमस्ते", "बाबू सोना") || hasWord(cmd, "hello") || hasWord(cmd, "hi") -> {
-                s.say(if (has(cmd, "बाबू सोना")) "जी बाबू, बोलिए" else "हाँ, बोलिए", true)
+            has(cmd, "हेलो", "हैलो", "हाय", "नमस्ते", "नमस्कार", "प्रणाम", "राम राम", "बाबू सोना", "कैसे हो", "कैसी हो", "कैसे हैं आप") || hasWord(cmd, "hello") || hasWord(cmd, "hi") -> {
+                if (has(cmd, "बाबू सोना")) s.say("जी बाबू, बोलिए", true)
+                else if (!ProCommands3.handle(ctx, s, cmd)) s.say("हाँ, बोलिए", true)
             }
 
             has(cmd, "जार्विस शब्द बंद", "नाम बोलना ज़रूरी नहीं", "नाम बोलना जरूरी नहीं") -> {
@@ -536,7 +537,7 @@ class Router(private val s: JarvisService) {
 
             has(cmd, "पैकेज", "package") && has(cmd, "इंस्टॉल", "install", "इनस्टॉल") -> installPackages(cmd)
 
-            (ProCommands.handle(ctx, s, cmd) || ProCommands2.handle(ctx, s, cmd)) -> {
+            (ProCommands.handle(ctx, s, cmd) || ProCommands2.handle(ctx, s, cmd) || ProCommands3.handle(ctx, s, cmd)) -> {
             }
 
             has(cmd, "खोलो", "खोल दो", "चालू करो", "open") -> openByName(cmd)
