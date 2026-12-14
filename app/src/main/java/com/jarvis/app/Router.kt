@@ -207,8 +207,24 @@ class Router(private val s: JarvisService) {
         s.say(ContactCaller.call(ctx, name), true)
     }
 
+    // आवाज़ पहचान अक्सर "बुलाओ" को बलाओ/गुलाओ/बूलो लिख देती है, इन्हें सही रूप में बदलो
+    private fun fixHeard(t: String): String {
+        val call = setOf("बलाओ", "बुलाओ", "गुलाओ", "बूलो", "बुलो", "बलो", "बुला", "बुलाव", "बलाव", "बुलाओं", "बलाओं", "बुलाउ", "बलाउ", "बोलाओ", "बूलाओ", "बूलाओ", "व्लो")
+        val num = setOf("नमबर", "नम्बर", "नम्मर", "नमर", "नंबर", "नम्बर", "नबर")
+        val out = t.split(" ").map { w ->
+            when {
+                w in call -> "बुलाओ"
+                w in num -> "नंबर"
+                w == "माय" || w == "मया" -> "माया"
+                w == "जारविस" || w == "जारबिस" || w == "जार्बिस" -> "जार्विस"
+                else -> w
+            }
+        }.joinToString(" ")
+        return out.replace("जार बिस", "जार्विस").replace("जार विस", "जार्विस")
+    }
+
     fun handleText(raw: String) {
-        val cmd = norm(raw)
+        val cmd = fixHeard(norm(raw))
         if (cmd.isBlank()) return
 
         // पूरा वाक्य तय कमांड से मिले तो वही
