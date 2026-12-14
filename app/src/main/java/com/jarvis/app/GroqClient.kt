@@ -11,12 +11,13 @@ object GroqClient {
     class Result(val text: String?, val error: String?)
 
     private const val ENDPOINT = "https://api.groq.com/openai/v1/audio/transcriptions"
-    private const val MODEL = "whisper-large-v3-turbo"
+    private const val MODEL = "whisper-large-v3"
 
     // Whisper को शब्दों का अंदाज़ा देने वाली छोटी पंक्ति (ताकि कमांड के शब्द सही लिखे)
     private const val HINT =
-        "यूट्यूब खोलो। इंस्टाग्राम खोलो। गाना चलाओ। पैकेज अपडेट करो। ज़िप फाइल लाओ। " +
-            "फोटो खींचो। याद रखो। फोल्डर बदलो। समय बताओ।"
+        "जार्विस। पहला नंबर को बुलाओ। दूसरा नंबर को बुलाओ। पाँचवा नंबर को बुलाओ। सब को बुलाओ। " +
+            "ज़ोया, लिया, स्टोन, माया को बुलाओ। एंड्रॉयड ऐप बनाओ। वेबसाइट बनाओ। " +
+            "यूट्यूब खोलो। इंस्टाग्राम खोलो। गाना चलाओ। पैकेज इंस्टॉल करो। फोटो खींचो। याद रखो। समय बताओ।"
 
     fun transcribe(key: String, wav: ByteArray): Result {
         if (key.isBlank()) return Result(null, "Groq की चाबी खाली है")
