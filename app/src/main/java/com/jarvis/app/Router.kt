@@ -226,6 +226,7 @@ class Router(private val s: JarvisService) {
     fun handleText(raw: String) {
         val cmd = fixHeard(norm(raw))
         if (cmd.isBlank()) return
+        rememberPkg(cmd)
 
         // पूरा वाक्य तय कमांड से मिले तो वही
         val exact = Phrases.instant(cmd)
@@ -266,6 +267,16 @@ class Router(private val s: JarvisService) {
                         try { SiteBuilder.open(ctx, f) } catch (e: Exception) { s.say("खोलने में दिक्कत आई", true) }
                     }
                 }.start()
+            }
+
+            has(cmd, "पुरुष की आवाज़", "पुरुष आवाज़", "लड़के की आवाज़", "मर्द की आवाज़", "male voice") -> {
+                AppSettings.maleVoice = true
+                s.say("ठीक है, अब पुरुष की आवाज़ में बोलूँगा", true)
+            }
+
+            has(cmd, "महिला की आवाज़", "महिला आवाज़", "लड़की की आवाज़", "औरत की आवाज़", "female voice") -> {
+                AppSettings.maleVoice = false
+                s.say("ठीक है, अब महिला की आवाज़ में बोलूँगी", true)
             }
 
             has(cmd, "स्क्रीनशॉट", "स्क्रीन शॉट", "screenshot") -> s.say(Features.screenshot(), true)
@@ -535,7 +546,7 @@ class Router(private val s: JarvisService) {
                 s.say(Agents.list[Agents.active].name + " की यादें मिटा दीं", true)
             }
 
-            has(cmd, "पैकेज", "package") && has(cmd, "इंस्टॉल", "install", "इनस्टॉल") -> installPackages(cmd)
+            (has(cmd, "पैकेज", "package") || toolIn(cmd) != null || pkgRecent()) && has(cmd, "इंस्टॉल", "install", "इनस्टॉल") -> installPackages(cmd)
 
             (ProCommands.handle(ctx, s, cmd) || ProCommands2.handle(ctx, s, cmd) || ProCommands3.handle(ctx, s, cmd)) -> {
             }
@@ -629,24 +640,45 @@ class Router(private val s: JarvisService) {
     }
 
     // "पैकेज इंस्टॉल करो git" या "पैकेज इंस्टॉल करो पाइथन": Termux में pkg install
-    private fun installPackages(cmd: String) {
-        val spoken = mapOf(
+    private val spoken = mapOf(
+            "पैठन" to "python", "पैथन" to "python", "पाइथॉन" to "python", "पायथॉन" to "python", "python" to "python", "git" to "git",
             "पाइथन" to "python", "पायथन" to "python", "गिट" to "git", "नैनो" to "nano", "वीम" to "vim",
             "कर्ल" to "curl", "वगेट" to "wget", "नोडजेएस" to "nodejs", "नोड" to "nodejs", "जावा" to "openjdk-17",
             "रूबी" to "ruby", "गो" to "golang", "रस्ट" to "rust", "एफएफएमपीईजी" to "ffmpeg", "टर्मक्स" to "termux-api",
             "टीमक्स" to "termux-api", "एसएसएच" to "openssh", "ज़िप" to "zip", "जिप" to "zip", "अनजिप" to "unzip",
             "htop" to "htop", "एचटॉप" to "htop", "टमक्स" to "tmux", "ट्मक्स" to "tmux", "क्लैंग" to "clang", "मेक" to "make"
-        )
+    )
+
+    // आख़िरी बार जो टूल का नाम बोला गया, ताकि "इसको इंस्टॉल करना है" चल सके
+    private var lastPkg: String? = null
+    private var lastPkgAt = 0L
+
+    private fun rememberPkg(cmd: String) {
+        val hit = toolIn(cmd) ?: return
+        lastPkg = hit
+        lastPkgAt = System.currentTimeMillis()
+    }
+
+    // पूरे शब्द से मिलान, ताकि "गो" जैसे छोटे नाम किसी और शब्द के अंदर न पकड़े जाएँ
+    private fun toolIn(cmd: String): String? {
+        val words = cmd.split(" ")
+        return spoken.entries.firstOrNull { e -> words.contains(norm(e.key)) }?.value
+    }
+
+    private fun pkgRecent() = lastPkg != null && System.currentTimeMillis() - lastPkgAt < 180_000L
+
+    private fun installPackages(cmd: String) {
         val drop = listOf("पैकेज", "package", "इंस्टॉल", "इनस्टॉल", "install", "करो", "कर", "दो", "जार्विस", "jarvis", "का", "को", "ये", "यह", "और", "भी")
         val names = stripWords(cmd, drop.map { norm(it) }).split(" ")
             .map { w -> spoken.entries.firstOrNull { norm(it.key) == w }?.value ?: w }
             .filter { it.matches(Regex("^[a-z0-9][a-z0-9+._-]{0,39}$")) }
             .distinct()
-        if (names.isEmpty()) {
+        val names2 = if (names.isEmpty() && pkgRecent()) listOf(lastPkg!!) else names
+        if (names2.isEmpty()) {
             s.say("कौन सा पैकेज इंस्टॉल करूँ? उसका अंग्रेज़ी नाम बोलिए, जैसे git या python", true)
             return
         }
-        val list = names.joinToString(" ")
+        val list = names2.joinToString(" ")
         termux("pkg install", "pkg install -y $list", "ठीक है, $list इंस्टॉल कर रहा हूँ")
     }
 
