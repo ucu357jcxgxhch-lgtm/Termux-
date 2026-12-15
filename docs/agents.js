@@ -11,7 +11,7 @@
     box.id = 'kx-agent';
     box.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#000;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px;box-sizing:border-box';
     const img = document.createElement('img');
-    img.src = 'agents/' + n + '.jpg';
+    img.src = 'agent' + n + '.jpg';
     img.alt = NAMES[n];
     img.style.cssText = 'width:100%;max-height:72vh;object-fit:contain';
     const t = document.createElement('div');

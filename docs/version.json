@@ -1,5 +1,5 @@
 {
-  "v": 18,
+  "v": 20,
   "files": [
     "index.html",
     "style.css",
@@ -9,10 +9,10 @@
     "version.json",
     "shayari.json",
     "agents.js",
-    "agents/1.jpg",
-    "agents/2.jpg",
-    "agents/3.jpg",
-    "agents/4.jpg",
-    "agents/5.jpg"
+    "agent1.jpg",
+    "agent2.jpg",
+    "agent3.jpg",
+    "agent4.jpg",
+    "agent5.jpg"
   ]
 }
