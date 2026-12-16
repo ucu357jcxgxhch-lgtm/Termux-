@@ -269,16 +269,6 @@ class Router(private val s: JarvisService) {
                 }.start()
             }
 
-            has(cmd, "पुरुष की आवाज़", "पुरुष आवाज़", "लड़के की आवाज़", "मर्द की आवाज़", "male voice") -> {
-                AppSettings.maleVoice = true
-                s.say("ठीक है, अब पुरुष की आवाज़ में बोलूँगा", true)
-            }
-
-            has(cmd, "महिला की आवाज़", "महिला आवाज़", "लड़की की आवाज़", "औरत की आवाज़", "female voice") -> {
-                AppSettings.maleVoice = false
-                s.say("ठीक है, अब महिला की आवाज़ में बोलूँगी", true)
-            }
-
             has(cmd, "स्क्रीनशॉट", "स्क्रीन शॉट", "screenshot") -> s.say(Features.screenshot(), true)
 
             has(cmd, "आवाज़", "आवाज", "वॉल्यूम", "volume") && has(cmd, "बढ़ाओ", "बढ़ा दो", "तेज़ करो", "ज़्यादा करो") -> s.say(Features.volume(ctx, true), true)
