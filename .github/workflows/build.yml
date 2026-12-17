@@ -2,9 +2,23 @@ name: Build APK
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "app/**"
+      - "docs/**"
+      - "scripts/**"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - "gradle.properties"
+      - ".github/workflows/build.yml"
 
 permissions:
   contents: write
+
+concurrency:
+  group: jarvis-apk-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -17,19 +31,32 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
       - uses: gradle/actions/setup-gradle@v4
 
-      - run: gradle assembleDebug
+      - name: Verify source and bundled model assets
+        run: bash scripts/verify.sh
+
+      - name: Compile Android APK
+        run: gradle assembleDebug
 
       - uses: actions/upload-artifact@v4
         with:
           name: jarvis-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
 
-      - name: APK को सीधे डाउनलोड के लिए रखो
+      - name: Publish latest debug APK without deleting the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp app/build/outputs/apk/debug/app-debug.apk jarvis.apk
-          gh release delete latest --yes --cleanup-tag || true
-          gh release create latest jarvis.apk --title "Jarvis latest" --notes "सबसे नया बिल्ड" --target "${{ github.sha }}"
+          if gh release view latest >/dev/null 2>&1; then
+            gh release upload latest jarvis.apk --clobber
+            gh release edit latest --target "$GITHUB_SHA" --title "Jarvis latest" --notes "Latest successful CI debug build"
+          else
+            gh release create latest jarvis.apk --title "Jarvis latest" --notes "Latest successful CI debug build" --target "$GITHUB_SHA"
+          fi
