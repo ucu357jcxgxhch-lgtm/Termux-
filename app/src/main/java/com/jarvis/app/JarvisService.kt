@@ -904,19 +904,19 @@ class JarvisService : Service() {
                     JarvisBus.log("आवाज़ बहुत छोटी थी, अनदेखा किया")
                     return
                 }
-                if (SpeakerId.prepare(this)) {
-                    val e = SpeakerId.embed(samples)
-                    if (e != null && e.size == owner.size) {
-                        val d = AudioUtil.cosineDistance(owner, e)
-                        if (d > AppSettings.voiceThreshold / 100.0) {
-                            JarvisBus.log("अनजान आवाज़ (दूरी %.2f), अनदेखा किया".format(Locale.US, d))
-                            return
-                        }
-                    } else if (e != null) {
-                        JarvisBus.log("जाँच: पुरानी आवाज़ की छाप है, \"मेरी आवाज़ याद करो\" दोबारा बोलिए")
-                    }
-                } else {
-                    JarvisBus.log("जाँच: आवाज़ पहचान तैयार नहीं, इस बार ताला छोड़ा")
+                if (!SpeakerId.prepare(this)) {
+                    JarvisBus.log("जाँच: आवाज़ पहचान तैयार नहीं, सुरक्षा के लिए कमांड रोका")
+                    return
+                }
+                val e = SpeakerId.embed(samples)
+                if (e == null || e.size != owner.size) {
+                    JarvisBus.log("जाँच: आवाज़ का मिलान नहीं हो पाया, कमांड रोका")
+                    return
+                }
+                val d = AudioUtil.cosineDistance(owner, e)
+                if (d > AppSettings.voiceThreshold / 100.0) {
+                    JarvisBus.log("अनजान आवाज़ (दूरी %.2f), अनदेखा किया".format(Locale.US, d))
+                    return
                 }
             }
         }
