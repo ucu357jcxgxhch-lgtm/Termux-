@@ -295,6 +295,19 @@ class Router(private val s: JarvisService) {
                 s.say(Features.note(ctx, text), true)
             }
 
+            has(cmd, "व्हाट्सएप", "व्हाट्सऐप", "whatsapp") && has(cmd, "भेजो", "भेज देना", "मैसेज", "संदेश") -> {
+                val message = stripWords(cmd, listOf(
+                    "व्हाट्सएप", "व्हाट्सऐप", "whatsapp", "पर", "पे", "मैसेज", "संदेश",
+                    "भेजो", "भेज", "देना", "करो", "कर", "दो", "को", "जार्विस", "जारविस"
+                ))
+                AppActions.whatsappCompose(ctx, s, message)
+            }
+
+            has(cmd, "व्हाट्सएप", "व्हाट्सऐप", "whatsapp") && has(cmd, "खोलो", "खोल दो", "चालू करो") -> {
+                if (!MediaControl.openApp(ctx, "com.whatsapp")) s.say("WhatsApp नहीं मिला", true)
+                else s.say("WhatsApp खोल दिया", true)
+            }
+
             has(cmd, "फ़ोटो", "फोटो", "तस्वीर") && has(cmd, "इंस्टा", "instagram") && has(cmd, "डालो", "डाल", "पोस्ट", "शेयर", "भेजो") ->
                 s.say(Features.sharePhoto(ctx, "com.instagram.android", "इंस्टाग्राम"), true)
 

@@ -78,6 +78,25 @@ object AppActions {
         }
     }
 
+    // WhatsApp opens a prefilled composer; the user selects recipient and taps Send.
+    fun whatsappCompose(ctx: Context, s: JarvisService, message: String) {
+        if (message.isBlank()) {
+            s.say("क्या संदेश भेजना है? अपना संदेश बोलिए।", true)
+            return
+        }
+        val url = "https://api.whatsapp.com/send?text=" + Uri.encode(message)
+        try {
+            val i = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                .setPackage("com.whatsapp")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            ctx.startActivity(i)
+            s.unloadSoon()
+            s.say("संदेश तैयार है: $message। अब WhatsApp में संपर्क चुनकर भेजने का बटन आप दबाइए।", true)
+        } catch (e: Exception) {
+            s.say("WhatsApp नहीं खुला। ऐप इंस्टॉल है या नहीं जाँचिए।", true)
+        }
+    }
+
     // इंस्टाग्राम में खुले वीडियो/रील पर लाइक दबाओ
     fun instaLike(s: JarvisService) {
         val acc = JarvisAccess.instance

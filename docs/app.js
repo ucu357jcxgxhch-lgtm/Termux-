@@ -8,7 +8,7 @@ function mockBridge() {
   return {
     getState:()=>JSON.stringify({version:'4.0',build:4,installed:'3 दिस 2026',webVersion:1,online:true,running:true,mode:'IDLE',
       status:'सुन रहा हूँ',lastError:'',date:'गुरुवार, 3 दिसंबर',time:'2:30 PM',
-      perms:{mic:true,camera:false,contacts:false,phone:false,notif:true,overlay:false,access:false,termux:false,termuxInstalled:false,battery:false},
+      perms:{mic:true,camera:false,contacts:false,phone:false,notif:true,notifAccess:false,overlay:false,access:false,termux:false,termuxInstalled:false,battery:false},
       settings:Object.assign({groqSet:false,geminiSet:false,ownerVoice:false,ownerFace:false,memoryCount:2,sceneConsent:false,alwaysOn:true},S.s),
       models:{vosk:true,spk:true,face:false}}),
     getHistory:()=>JSON.stringify(S.h), getMemory:()=>JSON.stringify(['चाबी मेज़ पर है']),
@@ -256,6 +256,7 @@ function pageSettings() {
       row('🎨', 'रूप-रंग', 'फ़ोटो, गोला, किनारे की रोशनी', null, () => { sub = 'look'; render(); }),
       row('⌨️', 'वॉइस कीबोर्ड', 'किसी भी ऐप में बोलकर लिखना', p.access ? pill('चालू ✓', true) : h('span', {class: 'pill'}, 'चालू करो'), () => { sub = 'keyboard'; render(); }),
       row('📞', 'फ़ोन कंट्रोल', 'अनुमतियाँ, कॉल, कैमरा, Termux', null, () => { sub = 'phone'; render(); }),
+      row('⭐', 'Pro कमांड', 'YouTube, WhatsApp, मीडिया और ऑटोमेशन', null, () => { sub = 'pro'; render(); }),
       row('🛡️', 'सिर्फ़ मेरी आवाज़ और चेहरा', 'ताला और पहचान', null, () => { sub = 'lock'; render(); })]),
     ...grp('जानकारी', [
       row('ℹ️', 'अपडेट और जानकारी', 'संस्करण, नया आया या नहीं', null, () => { sub = 'about'; render(); })]));
@@ -263,7 +264,7 @@ function pageSettings() {
 
 function pageSub(name) {
   const s = st(), p = s.perms, c = s.settings, m = s.models;
-  const titles = {keys: 'कनेक्शन', voice: 'आवाज़ और भाषा', memory: 'चैट और याददाश्त', agents: 'एजेंट', look: 'रूप-रंग', keyboard: 'वॉइस कीबोर्ड', phone: 'फ़ोन कंट्रोल', lock: 'सिर्फ़ मेरी आवाज़ और चेहरा', about: 'अपडेट और जानकारी'};
+  const titles = {keys: 'कनेक्शन', voice: 'आवाज़ और भाषा', memory: 'चैट और याददाश्त', agents: 'एजेंट', look: 'रूप-रंग', keyboard: 'वॉइस कीबोर्ड', phone: 'फ़ोन कंट्रोल', pro: 'Pro कमांड', lock: 'सिर्फ़ मेरी आवाज़ और चेहरा', about: 'अपडेट और जानकारी'};
   const w = h('div', {}, h('div', {class: 'top'}, h('button', {class: 'back', onclick: () => { sub = null; render(); }}, '←'), h('h1', {}, titles[name])));
   const add = (...x) => w.append(...x.filter(Boolean));
   if (name === 'keys') {
@@ -317,11 +318,22 @@ function pageSub(name) {
       h('button', {class: 'btn', onclick: () => A.askPerm('access')}, 'एक्सेसिबिलिटी सेटिंग खोलो'),
       h('button', {class: 'btn', onclick: () => A.askPerm('appinfo')}, 'स्विच धूसर है? ऐप की जानकारी खोलो'),
       h('div', {class: 'note'}, 'Restricted setting दिखे तो: ऐप की जानकारी → ऊपर तीन बिंदु → "Allow restricted settings" → लौटकर स्विच चालू करो।'));
+  } else if (name === 'pro') {
+    add(h('p', {class: 'sub'}, 'ये एडवांस कमांड अलग सूची में हैं। कुछ कामों के लिए Accessibility या Notification Access चालू होना ज़रूरी है। कोई भुगतान या Pro सदस्यता अभी लागू नहीं है।'),
+      h('div', {class: 'card'},
+        row('▶️', 'YouTube गाना', '“यूट्यूब पर अरिजीत का गाना चलाओ”', null, () => send('यूट्यूब पर अरिजीत का गाना चलाओ')),
+        row('⏯️', 'मीडिया कंट्रोल', '“गाना रोक दो” · “अगला गाना” · “वीडियो चलाओ”', null, () => send('गाना रोक दो')),
+        row('💬', 'WhatsApp संदेश', '“व्हाट्सएप पर नमस्ते भेजो” — संपर्क चुनकर Send दबाएँ', null, () => send('व्हाट्सएप पर नमस्ते भेजो')),
+        row('🔊', 'आने वाले संदेश पढ़ना', 'Notification Access चालू होने पर WhatsApp सूचना बोलेगा', p.notifAccess ? pill('चालू ✓', true) : h('span', {class: 'pill'}, 'अनुमति दो'), () => A.askPerm('notif_access')),
+        row('📞', 'कॉल की घोषणा', 'फोन ऐप की आने वाली कॉल सूचना बोलेगा', p.notifAccess ? pill('चालू ✓', true) : h('span', {class: 'pill'}, 'अनुमति दो'), () => A.askPerm('notif_access')),
+        row('♿', 'स्क्रीन कंट्रोल', '“लिखो…”, “बटन दबाओ…”, “स्क्रॉल नीचे”', p.access ? pill('चालू ✓', true) : h('span', {class: 'pill'}, 'अनुमति दो'), () => A.askPerm('access'))),
+      h('button', {class: 'btn main', onclick: () => A.askPerm('notif_access')}, 'Notification Access सेटिंग खोलो'),
+      h('div', {class: 'note'}, 'गोपनीयता: Notification Access देने पर Jarvis नोटिफ़िकेशन का शीर्षक और संदेश पढ़ सकता है। OTP/निजी संदेश भी सूचना में दिख सकते हैं; अनुमति तभी दें जब आप सहज हों। WhatsApp संदेश अपने-आप नहीं भेजेगा।'));
   } else if (name === 'phone') {
     add(h('div', {class: 'card'},
       permRow('🎤', 'माइक', 'सुनने के लिए', 'mic', p.mic), permRow('📷', 'कैमरा', 'फोटो और चेहरा', 'camera', p.camera),
       permRow('👥', 'Contacts', 'नाम से नंबर ढूँढना', 'contacts', p.contacts), permRow('📞', 'फ़ोन कॉल', 'सीधे कॉल लगाना', 'phone', p.phone),
-      permRow('🔔', 'नोटिफ़िकेशन', 'सेवा की सूचना', 'notif', p.notif), permRow('🪟', 'दूसरे ऐप के ऊपर', 'किनारे की रोशनी', 'overlay', p.overlay),
+      permRow('🔔', 'नोटिफ़िकेशन', 'सेवा की सूचना', 'notif', p.notif), row('🔊', 'नोटिफ़िकेशन पढ़ने की अनुमति', p.notifAccess ? 'चालू है' : 'बंद है', p.notifAccess ? pill('चालू ✓', true) : h('span', {class: 'pill'}, 'चालू करो'), () => A.askPerm('notif_access')), permRow('🪟', 'दूसरे ऐप के ऊपर', 'किनारे की रोशनी', 'overlay', p.overlay),
       permRow('♿', 'एक्सेसिबिलिटी', 'लिखना, दबाना, स्क्रॉल', 'access', p.access), permRow('🔋', 'बैटरी की रोक हटाओ', '24 घंटे चलाने के लिए', 'battery', p.battery)),
       h('button', {class: 'btn main', onclick: () => A.askPerm('all')}, 'सब अनुमतियाँ एक साथ माँगो'),
       h('div', {class: 'note'}, 'बोलो: "मम्मी को फोन लगाओ" · "व्हाट्सएप खोलो" · "प्ले स्टोर खोलो" · "यूट्यूब पर गाना खोजो"'),
