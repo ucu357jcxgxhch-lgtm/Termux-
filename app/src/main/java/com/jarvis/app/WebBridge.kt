@@ -72,6 +72,7 @@ class WebBridge(private val a: MainActivity) {
         )
         perms.put("overlay", Settings.canDrawOverlays(a))
         perms.put("access", JarvisAccess.instance != null)
+        perms.put("notifAccess", notificationAccessEnabled())
         perms.put("termux", TermuxRunner.installed(a) && TermuxRunner.hasPermission(a))
         perms.put("termuxInstalled", TermuxRunner.installed(a))
         perms.put("battery", batteryOk())
@@ -115,7 +116,16 @@ class WebBridge(private val a: MainActivity) {
         }
     }
 
-    private fun notificationAccessEnabled(): Boolean {\n        return try {\n            val enabled = Settings.Secure.getString(a.contentResolver, "enabled_notification_listeners") ?: return false\n            enabled.split(":").any { it.contains(a.packageName) }\n        } catch (e: Exception) { false }\n    }\n\n    private fun batteryOk(): Boolean {
+    private fun notificationAccessEnabled(): Boolean {
+        return try {
+            val enabled = Settings.Secure.getString(a.contentResolver, "enabled_notification_listeners") ?: return false
+            enabled.split(":").any { it.contains(a.packageName) }
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+private fun batteryOk(): Boolean {
         return try {
             (a.getSystemService(Context.POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(a.packageName)
         } catch (e: Exception) {
@@ -285,6 +295,7 @@ class WebBridge(private val a: MainActivity) {
             }
             "overlay" -> open(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + a.packageName)))
             "access" -> open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            "notif_access" -> open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
             "battery" -> open(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
             "appinfo" -> open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + a.packageName)))
         }
