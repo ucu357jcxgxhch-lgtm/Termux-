@@ -39,15 +39,23 @@ object AppActions {
             MediaControl.openUrl(ctx, url)
         }
         s.unloadSoon()
-        // YouTube स्क्रीन आने के बाद accessibility से खोज-वाक्य वाला पहला नतीजा चुनो।
-        later(6500) {
+        // Search results can contain extra words (official video, lyrics, etc.).
+        // Try the artist/title phrase rather than the whole spoken sentence.
+        later(4500) {
             val acc = JarvisAccess.instance
             if (acc == null) {
-                s.say("YouTube की खोज खुल गई है। पहला वीडियो चुनने के लिए Jarvis की Accessibility चालू कीजिए।", true)
-            } else if (acc.clickText(query)) {
-                s.say("पहला मिलता-जुलता वीडियो खोल दिया।", true)
+                s.say("YouTube पर खोज खुल गई है। गाना चलाने के लिए पहला सही वीडियो चुनिए।", true)
             } else {
-                s.say("खोज खुल गई है, लेकिन सही वीडियो का बटन नहीं मिला। कृपया खुद चुनिए।", true)
+                val words = query.trim().split(Regex("\\s+"))
+                    .filter { it.length > 2 && it.lowercase() !in setOf("songs", "song", "music", "official", "video", "lyrics", "गाना", "गाने") }
+                val candidates = listOf(
+                    words.take(3).joinToString(" "),
+                    words.take(2).joinToString(" "),
+                    words.take(1).joinToString(" ")
+                ).filter { it.isNotBlank() }.distinct()
+                val opened = candidates.any { acc.clickText(it) }
+                if (opened) s.say("मिलते-जुलते गाने का रिजल्ट खोला है। अगर प्ले न हो तो सही वीडियो पर टैप करें।", true)
+                else s.say("गाने की खोज खुल गई है। सही वीडियो चुनने के लिए स्क्रीन पर पहले रिजल्ट को टैप करें।", true)
             }
         }
     }
@@ -107,40 +115,49 @@ object AppActions {
         s.say(if (acc.clickDesc("Like")) "लाइक कर दिया" else "लाइक का बटन नहीं मिला, पहले वीडियो खोलिए", true)
     }
 
-    // फ्लिपकार्ट में चीज़ खोजो, पहली चुनो, कार्ट में डालो। ऑर्डर अलग से पक्का होगा।
+    // Flipkart: search first; user selects the exact product before adding it.
     fun flipkartCart(ctx: Context, s: JarvisService, item: String) {
         if (item.isBlank()) {
-            s.say("कौन सी चीज़ मँगाऊँ?", true)
-            return
-        }
-        if (JarvisAccess.instance == null) {
-            s.say("पहले एक्सेसिबिलिटी चालू कीजिए", true)
+            s.say("कौन सा सामान खोजूँ? नाम बताइए।", true)
             return
         }
         if (!MediaControl.openApp(ctx, FLIPKART)) {
-            s.say("फ्लिपकार्ट ऐप इस फ़ोन में नहीं मिला", true)
+            s.say("फ्लिपकार्ट ऐप नहीं मिला। पहले ऐप इंस्टॉल कीजिए।", true)
             return
         }
-        s.say("ठीक है, फ्लिपकार्ट पर $item खोज रहा हूँ", true)
+        s.say("फ्लिपकार्ट पर $item खोज रहा हूँ। सही सामान, कीमत और रेटिंग देखकर एक प्रोडक्ट खोलिए।", true)
         s.unloadSoon()
-        later(4000) { JarvisAccess.instance?.clickDesc("Search") }
-        later(5500) { JarvisAccess.instance?.typeText(item) }
-        later(6500) { JarvisAccess.instance?.pressEnter() }
-        later(10000) {
-            val acc = JarvisAccess.instance ?: return@later
-            if (!acc.clickText(item)) {
-                s.say("नतीजा नहीं दबा पाया, खुद चुनिए", true)
+        later(3500) {
+            val acc = JarvisAccess.instance
+            if (acc == null || !(acc.clickDesc("Search") || acc.clickText("Search") || acc.clickText("खोज"))) {
+                s.say("खोज बटन नहीं मिला। फ्लिपकार्ट में Search दबाकर सामान का नाम बोलकर फिर कोशिश करें।", true)
                 return@later
             }
-        }
-        later(14000) {
-            val acc = JarvisAccess.instance ?: return@later
-            if (acc.clickText("Add to cart") || acc.clickText("ADD TO CART")) {
-                orderUntil = System.currentTimeMillis() + 180_000
-                s.say("कार्ट में डाल दिया। सामान, कीमत और पता जाँचिए। अंतिम Place Order बटन आप खुद दबाएँ।", true)
-            } else {
-                s.say("कार्ट का बटन नहीं मिला, खुद देखिए", true)
+            later(900) {
+                val a = JarvisAccess.instance
+                if (a == null || !a.typeText(item)) {
+                    s.say("सर्च बॉक्स में नाम नहीं लिख पाया। खुद लिखकर खोजिए।", true)
+                    return@later
+                }
+                later(700) { JarvisAccess.instance?.pressEnter() }
             }
+        }
+    }
+
+    // User explicitly selects a product first; only then try Add to Cart.
+    fun flipkartAddToCart(s: JarvisService) {
+        val acc = JarvisAccess.instance
+        if (acc == null) {
+            s.say("फ्लिपकार्ट में सामान खोलने के बाद Jarvis Accessibility चालू करें।", true)
+            return
+        }
+        val added = acc.clickText("Add to cart") || acc.clickText("ADD TO CART") ||
+            acc.clickText("कार्ट में डालें") || acc.clickText("कार्ट में जोड़ें")
+        if (added) {
+            orderUntil = System.currentTimeMillis() + 180_000
+            s.say("सामान कार्ट में डाल दिया। अब कार्ट में मात्रा, कीमत और पता जाँचिए। अंतिम Place Order और भुगतान आप खुद पुष्टि करेंगे।", true)
+        } else {
+            s.say("Add to Cart बटन नहीं मिला। पहले फ्लिपकार्ट में सही प्रोडक्ट का पेज खोलिए।", true)
         }
     }
 
