@@ -387,7 +387,7 @@ class Router(private val s: JarvisService) {
                 )
 
             has(cmd, "गाना", "गाने", "सॉन्ग", "song", "म्यूजिक", "music") && has(cmd, "चलाओ", "चला", "प्ले", "play", "लगाओ", "बजाओ") ->
-                AppActions.ytPlay(ctx, s, stripWords(cmd, listOf("जार्विस", "जारविस", "गाना", "गाने", "सॉन्ग", "song", "म्यूजिक", "music", "चलाओ", "चला", "प्ले", "play", "लगाओ", "लगा", "बजाओ", "करो", "दो", "को", "का", "की", "पर", "यूट्यूब", "youtube")))
+                AppActions.ytPlay(ctx, s, stripWords(cmd, listOf("जार्विस", "जारविस", "गाना", "गाने", "सॉन्ग", "song", "म्यूजिक", "music", "चलाओ", "चला", "प्ले", "play", "लगाओ", "लगा", "बजाओ", "करो", "दो", "को", "का", "की", "पर", "पे", "टॉप", "टॉप पर", "यूट्यूब", "youtube")))
 
             has(cmd, "यूट्यूब", "youtube") && has(cmd, "सर्च", "खोज", "search", "ढूँढो", "ढूंढो") ->
                 AppActions.ytPlay(
