@@ -78,6 +78,51 @@ class JarvisAccess : AccessibilityService() {
         return false
     }
 
+    // YouTube search results: choose the first clickable card that exposes video metadata.
+    // Never click the search field or an arbitrary text match.
+    fun clickFirstYouTubeVideoResult(): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val queue = java.util.ArrayDeque<AccessibilityNodeInfo>()
+        for (i in 0 until root.childCount) root.getChild(i)?.let { queue.addLast(it) }
+        var visited = 0
+        while (queue.isNotEmpty() && visited < 2500) {
+            val node = queue.removeFirst()
+            visited++
+            if (node.isClickable) {
+                val label = collectNodeText(node).lowercase()
+                val hasVideoMeta =
+                    Regex("\\b\\d{1,2}:\\d{2}\\b").containsMatchIn(label) ||
+                    Regex("\\b\\d+\\s*(views|view|просмотров)\\b").containsMatchIn(label) ||
+                    Regex("\\b\\d+\\s*(minutes?|seconds?)\\b").containsMatchIn(label) ||
+                    label.contains("मिनट") || label.contains("सेकंड") || label.contains("दृश्य")
+                val isNavigation = listOf("search", "home", "shorts", "subscriptions", "library", "खोज", "होम")
+                    .any { label.trim() == it }
+                if (hasVideoMeta && !isNavigation && label.length > 8) {
+                    if (node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+                }
+            }
+            for (i in 0 until node.childCount) {
+                node.getChild(i)?.let { queue.addLast(it) }
+            }
+        }
+        return false
+    }
+
+    private fun collectNodeText(node: AccessibilityNodeInfo): String {
+        val parts = ArrayList<String>()
+        val stack = java.util.ArrayDeque<AccessibilityNodeInfo>()
+        stack.addLast(node)
+        var visited = 0
+        while (stack.isNotEmpty() && visited < 120) {
+            val current = stack.removeLast()
+            visited++
+            current.text?.toString()?.takeIf { it.isNotBlank() }?.let { parts.add(it) }
+            current.contentDescription?.toString()?.takeIf { it.isNotBlank() }?.let { parts.add(it) }
+            for (i in 0 until current.childCount) current.getChild(i)?.let { stack.addLast(it) }
+        }
+        return parts.distinct().joinToString(" ")
+    }
+
     // विवरण (contentDescription) में लिखे नाम वाला बटन दबाओ (जैसे "Search")
     fun clickDesc(desc: String): Boolean {
         val root = rootInActiveWindow ?: return false
