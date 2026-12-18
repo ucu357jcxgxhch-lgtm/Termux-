@@ -115,7 +115,7 @@ class WebBridge(private val a: MainActivity) {
         }
     }
 
-    private fun batteryOk(): Boolean {
+    private fun notificationAccessEnabled(): Boolean {\n        return try {\n            val enabled = Settings.Secure.getString(a.contentResolver, "enabled_notification_listeners") ?: return false\n            enabled.split(":").any { it.contains(a.packageName) }\n        } catch (e: Exception) { false }\n    }\n\n    private fun batteryOk(): Boolean {
         return try {
             (a.getSystemService(Context.POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(a.packageName)
         } catch (e: Exception) {
