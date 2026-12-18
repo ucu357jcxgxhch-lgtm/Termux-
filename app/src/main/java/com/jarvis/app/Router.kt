@@ -216,7 +216,7 @@ class Router(private val s: JarvisService) {
                 w in call -> "बुलाओ"
                 w in num -> "नंबर"
                 w == "माय" || w == "मया" -> "माया"
-                w == "पिले" || w == "पिलेज" -> "प्ले"
+                w == "पिले" || w == "पिलेज" || w == "बिले" || w == "बिलेज" -> "प्ले"
                 w == "हानी" -> "हनी"
                 w == "सिंक" -> "सिंह"
                 w == "जारविस" || w == "जारबिस" || w == "जार्बिस" -> "जार्विस"
@@ -224,6 +224,7 @@ class Router(private val s: JarvisService) {
             }
         }.joinToString(" ")
         return out.replace("जार बिस", "जार्विस").replace("जार विस", "जार्विस")
+            .replace("नौ सारी", "नवसारी").replace("नव सरी", "नवसारी").replace("नवसरी", "नवसारी")
     }
 
     fun handleText(raw: String) {
@@ -400,6 +401,15 @@ class Router(private val s: JarvisService) {
                     ctx, s,
                     stripWords(cmd, listOf("यूट्यूब", "youtube", "पर", "पे", "गाना", "गाने", "वीडियो", "चलाओ", "चला", "प्ले", "play", "लगाओ", "लगा", "करो", "दो", "को", "का", "की"))
                 )
+
+            has(cmd, "एक्सेसिबिलिटी", "एक्सेसिबिलिटी सेटिंग", "accessibility") && has(cmd, "खोलो", "खोल दो", "चलो", "सेटिंग", "चालू") -> {
+                s.say("एक्सेसिबिलिटी सेटिंग खोल रहा हूँ। वहाँ Jarvis सेवा चालू कीजिए।", true)
+                openSettingsScreen(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
+            }
+
+            has(cmd, "सबसे ऊपर", "ऊपर वाला", "टॉप पर", "top of page") -> scroll(false)
+
+            has(cmd, "लोकेशन", "मैप", "नक्शा", "रास्ता") && has(cmd, "लगाओ", "खोलो", "चलो", "जाओ", "दिखाओ", "बताओ") && !has(cmd, "मेरी", "मेरा", "मैं कहाँ", "मैं कहां") -> openPlaceInMaps(cmd)
 
             has(cmd, "फेसबुक", "facebook") && has(cmd, "ऊपर") -> scroll(false)
 
@@ -758,6 +768,28 @@ class Router(private val s: JarvisService) {
         }
         AppSettings.termuxDir = dir
         s.say("फोल्डर बदल दिया: $dir", true)
+    }
+
+    private fun openPlaceInMaps(command: String) {
+        val place = stripWords(norm(command), listOf(
+            "लोकेशन", "location", "मैप", "map", "नक्शा", "रास्ता", "लगाओ", "लगा", "खोलो",
+            "खोल", "चलो", "जाओ", "दिखाओ", "बताओ", "मुझे", "को", "का", "की", "के", "पर",
+            "में", "तक", "जार्विस", "जारविस"
+        )).trim()
+        if (place.isBlank()) {
+            s.say("किस जगह का रास्ता खोलूँ? जगह का नाम बोलिए।", true)
+            return
+        }
+        val destination = place.replace("नौ सारी", "नवसारी")
+            .replace("नव सरी", "नवसारी").replace("नवसरी", "नवसारी")
+        val uri = android.net.Uri.parse("https://www.google.com/maps/dir/?api=1&destination=" + android.net.Uri.encode(destination))
+        try {
+            ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, uri)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+            s.say("$destination का रास्ता खोल रहा हूँ।", true)
+        } catch (_: Exception) {
+            s.say("मैप नहीं खुला। Google Maps इंस्टॉल या अपडेट कीजिए।", true)
+        }
     }
 
     private fun openSettingsScreen(action: String) {
