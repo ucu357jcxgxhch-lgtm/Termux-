@@ -37,19 +37,7 @@ object AppActions {
             MediaControl.openUrl(ctx, url)
         }
         s.unloadSoon()
-        later(5000) {
-            val acc = JarvisAccess.instance
-            if (acc == null) {
-                s.say("पहले एक्सेसिबिलिटी चालू कीजिए", true)
-                return@later
-            }
-            if (!acc.clickText(query)) s.say("पहला नतीजा नहीं मिला, खुद दबाइए", true)
-        }
-        // वीडियो खुलने के बाद प्ले बटन दबाओ (अगर वीडियो रुका हो)
-        later(9000) {
-            val acc = JarvisAccess.instance ?: return@later
-            if (!acc.clickDesc("Play video")) acc.clickDesc("Play")
-        }
+        s.say("खोज के नतीजे खुल गए हैं। पहला सही वीडियो खुद चुनिए।", true)
     }
 
     // इंस्टाग्राम खोलो और वहाँ खोजो
@@ -137,7 +125,7 @@ object AppActions {
             val acc = JarvisAccess.instance ?: return@later
             if (acc.clickText("Add to cart") || acc.clickText("ADD TO CART")) {
                 orderUntil = System.currentTimeMillis() + 180_000
-                s.say("कार्ट में डाल दिया। ऑर्डर के लिए बोलिए: ऑर्डर पक्का करो", true)
+                s.say("कार्ट में डाल दिया। सामान, कीमत और पता जाँचिए। अंतिम Place Order बटन आप खुद दबाएँ।", true)
             } else {
                 s.say("कार्ट का बटन नहीं मिला, खुद देखिए", true)
             }
@@ -151,11 +139,6 @@ object AppActions {
             return
         }
         orderUntil = 0L
-        val acc = JarvisAccess.instance
-        if (acc == null) {
-            s.say("पहले एक्सेसिबिलिटी चालू कीजिए", true)
-            return
-        }
-        s.say(if (acc.clickText("Place Order") || acc.clickText("PLACE ORDER")) "ऑर्डर पक्का कर दिया" else "ऑर्डर का बटन नहीं मिला, खुद देखिए", true)
+        s.say("फ्लिपकार्ट में कार्ट खोलिए। सामान, कीमत, पता और भुगतान जाँचकर अंतिम Place Order बटन आप खुद दबाइए।", true)
     }
 }

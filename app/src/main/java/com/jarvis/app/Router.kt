@@ -215,7 +215,7 @@ class Router(private val s: JarvisService) {
             when {
                 w in call -> "बुलाओ"
                 w in num -> "नंबर"
-                w == "माय" || w == "मया" -> "माया"
+                w == "माय" || w == "मया" -> "माया"\n                w == "पिले" || w == "पिलेज" -> "प्ले"\n                w == "हानी" -> "हनी"\n                w == "सिंक" -> "सिंह"
                 w == "जारविस" || w == "जारबिस" || w == "जार्बिस" -> "जार्विस"
                 else -> w
             }
@@ -381,7 +381,7 @@ class Router(private val s: JarvisService) {
                     stripWords(cmd, listOf("इंस्टाग्राम", "इंस्टा", "instagram", "पर", "पे", "सर्च", "खोजो", "खोज", "search", "करो", "करके", "कर", "दो", "को"))
                 )
 
-            has(cmd, "यूट्यूब", "youtube") && has(cmd, "सर्च", "खोज", "search", "ढूँढो", "ढूंढो") ->
+            has(cmd, "गाना", "गाने", "सॉन्ग", "song", "म्यूजिक", "music") && has(cmd, "चलाओ", "चला", "प्ले", "play", "लगाओ", "बजाओ") ->\n                AppActions.ytPlay(ctx, s, stripWords(cmd, listOf("जार्विस", "जारविस", "गाना", "गाने", "सॉन्ग", "song", "म्यूजिक", "music", "चलाओ", "चला", "प्ले", "play", "लगाओ", "लगा", "बजाओ", "करो", "दो", "को", "का", "की", "पर", "यूट्यूब", "youtube")))\n\n            has(cmd, "यूट्यूब", "youtube") && has(cmd, "सर्च", "खोज", "search", "ढूँढो", "ढूंढो") ->
                 AppActions.ytPlay(
                     ctx,
                     s,
@@ -465,7 +465,7 @@ class Router(private val s: JarvisService) {
 
             has(cmd, "चेहरा सीख", "चेहरा सिख") -> runAct(Act.LEARN_FACE)
 
-            has(cmd, "कहां बैठा", "कहां हूं", "where am i") -> runAct(Act.WHERE)
+            has(cmd, "मेरी लोकेशन", "लोकेशन बताओ", "मैं कहाँ हूँ", "मैं कहां हूं", "मेरी जगह बताओ", "where am i", "my location") -> LocationActions.tell(ctx, s)\n\n            has(cmd, "कहां बैठा", "कहां हूं", "where am i") -> runAct(Act.WHERE)
 
             has(cmd, "पहचानो", "कौन हूं", "who am i") -> runAct(Act.WHO)
 
