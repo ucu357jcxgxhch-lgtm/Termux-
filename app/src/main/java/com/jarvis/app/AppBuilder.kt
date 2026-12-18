@@ -39,15 +39,32 @@ object AppBuilder {
         return Pair(code, txt)
     }
 
-    private fun putFile(token: String, path: String, content: String): Boolean {
+    private fun githubMessage(raw: String): String {
+        return try {
+            JSONObject(raw).optString("message", "कारण नहीं मिला").take(180)
+        } catch (_: Exception) {
+            raw.take(180).ifBlank { "कारण नहीं मिला" }
+        }
+    }
+
+    // सफलता पर null, विफलता पर HTTP स्थिति सहित सुरक्षित संदेश लौटाओ (टोकन कभी नहीं दिखता)।
+    private fun putFile(token: String, path: String, content: String): String? {
         val b = JSONObject().put("message", "Jarvis: $path")
             .put("content", Base64.encodeToString(content.toByteArray(Charsets.UTF_8), Base64.NO_WRAP))
             .put("branch", "main")
-        // फ़ाइल पहले से हो तो उसका sha चाहिए
         val ex = gh("contents/$path?ref=main", "GET", token)
-        if (ex.first == 200) b.put("sha", JSONObject(ex.second).optString("sha"))
+        if (ex.first == 200) {
+            val sha = JSONObject(ex.second).optString("sha")
+            if (sha.isBlank()) return "GitHub ने फ़ाइल SHA नहीं दिया ($path)।"
+            b.put("sha", sha)
+        } else if (ex.first != 404) {
+            return "GitHub फ़ाइल जाँच विफल (HTTP ${ex.first}): ${githubMessage(ex.second)}। टोकन में Contents पढ़ने की अनुमति जाँचिए।"
+        }
         val r = gh("contents/$path", "PUT", token, b.toString())
-        return r.first in 200..201
+        if (r.first !in 200..201) {
+            return "GitHub पर फ़ाइल अपलोड विफल (HTTP ${r.first}): ${githubMessage(r.second)}। Fine-grained token में इस repo के लिए Contents: Read and write चाहिए।"
+        }
+        return null
     }
 
     private fun askGemini(key: String, prompt: String): String? {
@@ -172,10 +189,15 @@ android {
             "$base/app/src/main/java/${pkg.replace('.', '/')}/MainActivity.kt" to fixed
         )
         try {
-            for ((p, c) in files) if (!putFile(tok, p, c)) return "GitHub पर फ़ाइल नहीं गई, टोकन की अनुमति जाँचिए"
+            for ((p, c) in files) {
+                val uploadError = putFile(tok, p, c)
+                if (uploadError != null) return uploadError
+            }
             val d = gh("actions/workflows/build-app.yml/dispatches", "POST", tok,
                 JSONObject().put("ref", "main").put("inputs", JSONObject().put("dir", id)).toString())
-            if (d.first != 204) return "बिल्ड शुरू नहीं हुआ (${d.first}), build-app.yml फ़ाइल जाँचिए"
+            if (d.first != 204) {
+                return "GitHub Actions शुरू नहीं हुआ (HTTP ${d.first}): ${githubMessage(d.second)}। टोकन में इस repo के लिए Actions: Read and write और Contents: Read and write दें।"
+            }
             say("बिल्ड चल रहा है, कुछ मिनट लगेंगे")
 
             var url: String? = null
