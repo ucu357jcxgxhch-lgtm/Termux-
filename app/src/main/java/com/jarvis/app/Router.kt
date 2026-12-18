@@ -371,6 +371,13 @@ class Router(private val s: JarvisService) {
 
             has(cmd, "ऑर्डर पक्का", "ऑर्डर कन्फर्म", "order confirm") -> AppActions.confirmOrder(s)
 
+            has(cmd, "फ्लिपकार्ट", "flipkart") && has(cmd, "कार्ट में डालो", "कार्ट में जोड़ो", "add to cart", "कार्ट जोड़ो") -> AppActions.flipkartAddToCart(s)
+
+            has(cmd, "फ्लिपकार्ट", "flipkart") && has(cmd, "खोजो", "खोज", "सर्च", "search", "ढूँढो", "ढूंढो") -> AppActions.flipkartCart(
+                ctx, s,
+                stripWords(cmd, listOf("फ्लिपकार्ट", "flipkart", "पर", "पे", "में", "खोजो", "खोज", "सर्च", "search", "ढूँढो", "ढूंढो", "करो", "कर", "दो", "को"))
+            )
+
             has(cmd, "फ्लिपकार्ट", "flipkart") && has(cmd, "ऑर्डर", "order", "मंगाओ", "खरीद", "कार्ट") ->
                 AppActions.flipkartCart(
                     ctx, s,
