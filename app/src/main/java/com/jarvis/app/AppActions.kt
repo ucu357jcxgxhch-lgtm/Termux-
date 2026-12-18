@@ -26,8 +26,10 @@ object AppActions {
             s.say("कौन सा गाना चलाऊँ?", true)
             return
         }
-        val (_, url) = youtubeTarget(query)
-        s.say("ठीक है, $query यूट्यूब पर चलाता हूँ", true)
+        // कलाकार का नाम अकेला हो तो खोज को गानों तक सीमित करो।
+        val searchQuery = if (query.split(" ").size <= 2) "$query songs" else query
+        val (_, url) = youtubeTarget(searchQuery)
+        s.say("ठीक है, $searchQuery यूट्यूब पर खोजकर पहला नतीजा खोलने की कोशिश करता हूँ", true)
         try {
             val i = Intent(Intent.ACTION_VIEW, Uri.parse(url))
             i.setPackage(MediaControl.YOUTUBE)
@@ -37,7 +39,17 @@ object AppActions {
             MediaControl.openUrl(ctx, url)
         }
         s.unloadSoon()
-        s.say("खोज के नतीजे खुल गए हैं। पहला सही वीडियो खुद चुनिए।", true)
+        // YouTube स्क्रीन आने के बाद accessibility से खोज-वाक्य वाला पहला नतीजा चुनो।
+        later(6500) {
+            val acc = JarvisAccess.instance
+            if (acc == null) {
+                s.say("YouTube की खोज खुल गई है। पहला वीडियो चुनने के लिए Jarvis की Accessibility चालू कीजिए।", true)
+            } else if (acc.clickText(query)) {
+                s.say("पहला मिलता-जुलता वीडियो खोल दिया।", true)
+            } else {
+                s.say("खोज खुल गई है, लेकिन सही वीडियो का बटन नहीं मिला। कृपया खुद चुनिए।", true)
+            }
+        }
     }
 
     // इंस्टाग्राम खोलो और वहाँ खोजो
