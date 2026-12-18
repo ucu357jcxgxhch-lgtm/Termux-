@@ -20,42 +20,44 @@ object AppActions {
         ui.postDelayed({ try { f() } catch (e: Exception) {} }, ms)
     }
 
-    // यूट्यूब में खोजो, फिर पहला नतीजा दबाओ
+    // YouTube search, then tap the first actual video card (not arbitrary matching text).
     fun ytPlay(ctx: Context, s: JarvisService, query: String) {
         if (query.isBlank()) {
             s.say("कौन सा गाना चलाऊँ?", true)
             return
         }
-        // कलाकार का नाम अकेला हो तो खोज को गानों तक सीमित करो।
-        val searchQuery = if (query.split(" ").size <= 2) "$query songs" else query
+        val cleanQuery = query.trim()
+            .replace(Regex("(?i)\\b(play|please|song|songs|music|youtube)\\b"), " ")
+            .replace(Regex("\\s+"), " ").trim()
+        val searchQuery = cleanQuery.ifBlank { query.trim() }
         val (_, url) = youtubeTarget(searchQuery)
-        s.say("ठीक है, $searchQuery यूट्यूब पर खोजकर पहला नतीजा खोलने की कोशिश करता हूँ", true)
+        s.say("YouTube पर $searchQuery खोज रहा हूँ। पहला वीडियो पहचानकर चलाऊँगा।", true)
         try {
-            val i = Intent(Intent.ACTION_VIEW, Uri.parse(url))
-            i.setPackage(MediaControl.YOUTUBE)
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            ctx.startActivity(i)
-        } catch (e: Exception) {
-            MediaControl.openUrl(ctx, url)
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                .setPackage(MediaControl.YOUTUBE)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            ctx.startActivity(intent)
+        } catch (_: Exception) {
+            if (!MediaControl.openUrl(ctx, url)) {
+                s.say("YouTube नहीं खुल पाया।", true)
+                return
+            }
         }
         s.unloadSoon()
-        // Search results can contain extra words (official video, lyrics, etc.).
-        // Try the artist/title phrase rather than the whole spoken sentence.
-        later(4500) {
+        later(5500) {
             val acc = JarvisAccess.instance
             if (acc == null) {
-                s.say("YouTube पर खोज खुल गई है। गाना चलाने के लिए पहला सही वीडियो चुनिए।", true)
-            } else {
-                val words = query.trim().split(Regex("\\s+"))
-                    .filter { it.length > 2 && it.lowercase() !in setOf("songs", "song", "music", "official", "video", "lyrics", "गाना", "गाने") }
-                val candidates = listOf(
-                    words.take(3).joinToString(" "),
-                    words.take(2).joinToString(" "),
-                    words.take(1).joinToString(" ")
-                ).filter { it.isNotBlank() }.distinct()
-                val opened = candidates.any { acc.clickText(it) }
-                if (opened) s.say("मिलते-जुलते गाने का रिजल्ट खोला है। अगर प्ले न हो तो सही वीडियो पर टैप करें।", true)
-                else s.say("गाने की खोज खुल गई है। सही वीडियो चुनने के लिए स्क्रीन पर पहले रिजल्ट को टैप करें।", true)
+                s.say("YouTube खुल गया है, लेकिन Jarvis Accessibility बंद है। इसे चालू करें, फिर गाना बोलें।", true)
+                return@later
+            }
+            val opened = acc.clickFirstYouTubeVideoResult()
+            if (!opened) {
+                s.say("पहला वीडियो साफ़ पहचान में नहीं आया। गलत वीडियो नहीं दबाया; YouTube में पहला सही गाना टैप करें।", true)
+                return@later
+            }
+            later(900) {
+                MediaControl.play(ctx)
+                s.say("पहला वीडियो खोल दिया और Play कमांड भेज दी।", true)
             }
         }
     }
