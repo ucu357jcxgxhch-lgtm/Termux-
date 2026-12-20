@@ -40,11 +40,11 @@ class JarvisService : Service() {
         private const val NOTIF_ID = 7
         private const val WAKE_MS = 60 * 60 * 1000L     // वेक-लॉक 1 घंटे का, वॉचडॉग हर 5 मिनट में फिर लेता है
         private const val TICK_MS = 60 * 1000L
-        private const val IDLE_UNLOAD_MS = 120_000L   // इतनी देर बात न हो तो भारी मॉडल मेमोरी से हटाओ
+        private const val IDLE_UNLOAD_MS = 180_000L   // मॉडल को थोड़ा ज़्यादा देर गर्म रखो, ताकि अगली कमांड में दोबारा लोड न करना पड़े
         private const val COLD_MIN_FRAMES = 12        // मॉडल बंद हो तो इससे छोटी आवाज़ (खाँसी, खटका) पर मॉडल न खोलो
         private const val FRAME = 320            // 20 मिलीसेकंड
         private const val PREROLL = 15           // बोलने से पहले की 300 मिलीसेकंड
-        private const val END_FRAMES = 22        // चुप्पी इतनी देर रहे तो बात खत्म (~0.45 सेकंड)
+        private const val END_FRAMES = 15        // चुप्पी 0.30 सेकंड रहे तो बात खत्म, जवाब जल्दी आए
         private const val MIN_FRAMES = 8         // इससे छोटी आवाज़ शोर मानी जाती है
         private val HALLUCINATIONS = listOf("thank you", "thanks for watching", "subtitles", "धन्यवाद")
     }
