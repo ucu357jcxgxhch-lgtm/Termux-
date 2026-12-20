@@ -39,17 +39,22 @@ object AppActions {
             MediaControl.openUrl(ctx, url)
         }
         s.unloadSoon()
-        // YouTube स्क्रीन आने के बाद accessibility से खोज-वाक्य वाला पहला नतीजा चुनो।
-        later(6500) {
-            val acc = JarvisAccess.instance
-            if (acc == null) {
-                s.say("YouTube की खोज खुल गई है। पहला वीडियो चुनने के लिए Jarvis की Accessibility चालू कीजिए।", true)
-            } else if (acc.clickText(query)) {
-                s.say("पहला मिलता-जुलता वीडियो खोल दिया।", true)
-            } else {
-                s.say("खोज खुल गई है, लेकिन सही वीडियो का बटन नहीं मिला। कृपया खुद चुनिए।", true)
+        // YouTube को नतीजे लोड करने का समय दो; धीमे नेटवर्क पर दोबारा कोशिश करो।
+        fun tryOpenFirstResult(attempt: Int) {
+            later(if (attempt == 0) 5500 else 2500) {
+                val acc = JarvisAccess.instance
+                if (acc == null) {
+                    s.say("YouTube की खोज खुल गई है। पहला गाना अपने आप चुनने के लिए Jarvis की Accessibility चालू कीजिए।", true)
+                } else if (acc.clickText(query) || acc.clickText(searchQuery)) {
+                    s.say("मिलता-जुलता गाना खोल दिया।", true)
+                } else if (attempt < 2) {
+                    tryOpenFirstResult(attempt + 1)
+                } else {
+                    s.say("YouTube पर खोज खुल गई है, लेकिन पहला गाना नहीं दबा पाया। सूची में गाने पर एक बार दबाइए।", true)
+                }
             }
         }
+        tryOpenFirstResult(0)
     }
 
     // इंस्टाग्राम खोलो और वहाँ खोजो
