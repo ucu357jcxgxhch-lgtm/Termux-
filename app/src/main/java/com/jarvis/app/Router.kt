@@ -721,16 +721,16 @@ class Router(private val s: JarvisService) {
             return
         }
 
-        val ag = Agents.active
-        if (ag >= 0) {
-            val key = AppSettings.geminiKey
+        val ag = if (Agents.active >= 0) Agents.active else 4
+        val key = AppSettings.geminiKey
+        if (key.isNotBlank()) {
             Thread {
                 s.say(AgentBrain.think(ctx, key, ag, raw), false)
             }.start()
         } else if (has(cmd, "जार्विस", "जारविस", "जार्वीस", "jarvis", "hello", "हेलो", "सुनो")) {
-            s.say("हाँ हूँ", true)
+            s.say("हाँ, मैं माया हूँ। बताइए, क्या बात करें?", true)
         } else {
-            s.say("यह कमांड अभी नहीं है", true)
+            s.say("इस बात का जवाब देने के लिए सेटिंग में Gemini की चाबी डालिए। क्या आप चाहेंगे कि मैं आपको सेटिंग खोलने का तरीका बताऊँ?", true)
         }
     }
 
