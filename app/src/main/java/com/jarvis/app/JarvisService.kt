@@ -876,7 +876,7 @@ class JarvisService : Service() {
         }
     }
 
-    private val wakeRe = Regex("jarv[ie]s|जा?र्?व[िी][सशज]", RegexOption.IGNORE_CASE)
+    private val wakeRe = Regex("maya|माया|माय|मया", RegexOption.IGNORE_CASE)
 
     private fun wakeOk(text: String): Boolean {
         if (!AppSettings.needWake || enrolling) return true
@@ -990,7 +990,9 @@ class JarvisService : Service() {
 
         if (!wakeOk(finalText)) return
         JarvisBus.log("तुम: $finalText  (समझने में %.1f सेकंड)".format(Locale.US, (SystemClock.elapsedRealtime() - t0) / 1000.0))
-        main.post { router?.handleText(finalText) }
+        val commandText = finalText.replace(Regex("(?i)^\\s*(maya|माया|माय|मया)[, ]*"), "").trim()
+        if (commandText.isBlank()) return
+        main.post { router?.handleText(commandText) }
     }
 
     private fun handleEnroll(samples: ShortArray, frames: Int) {
