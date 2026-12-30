@@ -63,18 +63,32 @@ object AppActions {
             return
         }
         s.say("ठीक है, इंस्टाग्राम पर $query खोज रहा हूँ", true)
-        MediaControl.openApp(ctx, MediaControl.INSTAGRAM)
+        if (!MediaControl.openApp(ctx, MediaControl.INSTAGRAM)) {
+            s.say("इंस्टाग्राम नहीं खुला", true)
+            return
+        }
         s.unloadSoon()
         later(3500) {
-            val acc = JarvisAccess.instance ?: return@later
-            if (!acc.clickDesc("Search")) s.say("इंस्टाग्राम की खोज का बटन नहीं मिला", true)
-        }
-        later(5000) { JarvisAccess.instance?.typeText(query) }
-        later(5800) { JarvisAccess.instance?.pressEnter() }
-        // खोज के नतीजे में पहली आईडी/प्रोफ़ाइल खोलो
-        later(8500) {
-            val acc = JarvisAccess.instance ?: return@later
-            if (!acc.clickText(query)) s.say("नतीजा नहीं दबा पाया, खुद चुनिए", true)
+            val acc = JarvisAccess.instance
+            if (acc == null) {
+                s.say("Accessibility चालू नहीं है, इसलिए खोज पूरी नहीं कर पाया", true)
+                return@later
+            }
+            val job = MayaJobExecutor(acc) { status -> JarvisBus.setStatus(status) }
+            val steps = listOf(
+                MayaJobExecutor.Step("Instagram खोज खोलना",
+                    { it.clickText("Search") || it.clickText("खोज") },
+                    { it.visibleText().let { text -> text.contains("Search", true) || text.contains("खोज", true) || text.contains("Explore", true) } }),
+                MayaJobExecutor.Step("खोज में लिखना",
+                    { it.typeFocused(query) },
+                    { it.visibleText().contains(query, true) }),
+                MayaJobExecutor.Step("खोज चलाना",
+                    { acc.pressEnter() },
+                    { it.visibleText().contains(query, true) })
+            )
+            if (!job.start(steps) { state, message ->
+                s.say(if (state == MayaJobExecutor.State.COMPLETED) "Instagram पर खोज पूरी हुई।" else message, true)
+            }) s.say("माया का दूसरा काम अभी चल रहा है", true)
         }
     }
 
