@@ -13,6 +13,8 @@ class MayaJobExecutor(
                     val verify: (OpenRingMayaBridge) -> Boolean)
     enum class State { IDLE, RUNNING, VERIFYING, COMPLETED, NEEDS_USER, CANCELLED }
 
+    companion object { private val globalRunning = AtomicBoolean(false) }
+
     private val handler = Handler(Looper.getMainLooper())
     private val cancelled = AtomicBoolean(false)
     @Volatile var state = State.IDLE
@@ -20,6 +22,7 @@ class MayaJobExecutor(
 
     @Synchronized fun start(steps: List<Step>, onFinished: (State, String) -> Unit): Boolean {
         if (state == State.RUNNING || state == State.VERIFYING || steps.isEmpty()) return false
+        if (!globalRunning.compareAndSet(false, true)) return false
         cancelled.set(false)
         state = State.RUNNING
         onStatus("काम शुरू")
@@ -31,6 +34,7 @@ class MayaJobExecutor(
         cancelled.set(true)
         handler.removeCallbacksAndMessages(null)
         state = State.CANCELLED
+        globalRunning.set(false)
         onStatus("काम रोक दिया")
     }
 
@@ -58,6 +62,7 @@ class MayaJobExecutor(
 
     private fun finish(next: State, message: String, done: (State, String) -> Unit) {
         state = next
+        globalRunning.set(false)
         onStatus(message)
         done(next, message)
     }
