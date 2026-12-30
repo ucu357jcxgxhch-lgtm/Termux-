@@ -29,26 +29,34 @@ object AppActions {
         // कलाकार का नाम अकेला हो तो खोज को गानों तक सीमित करो।
         val searchQuery = if (query.split(" ").size <= 2) "$query songs" else query
         val (_, url) = youtubeTarget(searchQuery)
-        s.say("ठीक है, $searchQuery यूट्यूब पर खोजकर पहला नतीजा खोलने की कोशिश करता हूँ", true)
+        s.say("ठीक है, $searchQuery यूट्यूब पर खोज रहा हूँ", true)
         try {
             val i = Intent(Intent.ACTION_VIEW, Uri.parse(url))
             i.setPackage(MediaControl.YOUTUBE)
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             ctx.startActivity(i)
         } catch (e: Exception) {
-            MediaControl.openUrl(ctx, url)
+            if (!MediaControl.openUrl(ctx, url)) {
+                s.say("YouTube नहीं खुला", true)
+                return
+            }
         }
         s.unloadSoon()
-        // YouTube स्क्रीन आने के बाद accessibility से खोज-वाक्य वाला पहला नतीजा चुनो।
-        later(6500) {
+        later(5500) {
             val acc = JarvisAccess.instance
             if (acc == null) {
-                s.say("YouTube की खोज खुल गई है। पहला वीडियो चुनने के लिए Jarvis की Accessibility चालू कीजिए।", true)
-            } else if (acc.clickText(query)) {
-                s.say("पहला मिलता-जुलता वीडियो खोल दिया।", true)
-            } else {
-                s.say("खोज खुल गई है, लेकिन सही वीडियो का बटन नहीं मिला। कृपया खुद चुनिए।", true)
+                s.say("YouTube खुला है, लेकिन जाँच के लिए Accessibility चालू कीजिए", true)
+                return@later
             }
+            val job = MayaJobExecutor(acc) { status -> JarvisBus.setStatus(status) }
+            val steps = listOf(
+                MayaJobExecutor.Step("YouTube खोज के नतीजे जाँचना",
+                    { true },
+                    { it.visibleText().contains(searchQuery, true) || it.visibleText().contains(query, true) })
+            )
+            if (!job.start(steps) { state, message ->
+                s.say(if (state == MayaJobExecutor.State.COMPLETED) "YouTube पर खोज खुल गई और जाँच पूरी हुई। वीडियो खुद चुन सकते हैं।" else message, true)
+            }) s.say("माया का दूसरा काम अभी चल रहा है", true)
         }
     }
 
