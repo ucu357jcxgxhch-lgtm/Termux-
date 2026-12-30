@@ -43,7 +43,7 @@ object Phrases {
         raw.flatMap { (act, phrases) -> phrases.map { norm(it) to act } }.toMap()
 
     // पूरा वाक्य ठीक-ठीक मिले तभी
-    fun instant(text: String): Act? = map[norm(text)]
+    fun instant(text: String): Act? { val clean = norm(text).removePrefix("माया ").removePrefix("maya "); return map[clean] }
 
     // Vosk को दी जाने वाली सूची (नुक़्ते वाले और बिना नुक़्ते वाले, दोनों रूप)
     fun grammarJson(): String {
@@ -53,6 +53,7 @@ object Phrases {
             for (p in phrases) {
                 for (v in listOf(p, norm(p))) {
                     if (seen.add(v)) arr.put(v)
+                    for (wake in listOf("माया ", "maya ")) { val spoken = wake + v; if (seen.add(spoken)) arr.put(spoken) }
                 }
             }
         }
@@ -82,10 +83,11 @@ class Router(private val s: JarvisService) {
 
     fun runAct(a: Act) {
         when (a) {
-            Act.OPEN_YT, Act.SONG -> {
+            Act.OPEN_YT -> {
                 s.say(ack(a) ?: "ठीक है", true)
                 openYoutube(youtubeTarget("").second)
             }
+            Act.SONG -> AppActions.ytPlay(ctx, s, "ट्रेंडिंग हिंदी गाने")
             Act.OPEN_INSTA -> {
                 s.say(ack(a) ?: "ठीक है", true)
                 openInstagram()
@@ -229,7 +231,7 @@ class Router(private val s: JarvisService) {
     }
 
     fun handleText(raw: String) {
-        val cmd = fixHeard(norm(raw))
+        val cmd = fixHeard(norm(raw)).removePrefix("माया ").removePrefix("maya ")
         if (cmd.isBlank()) return
         rememberPkg(cmd)
 
