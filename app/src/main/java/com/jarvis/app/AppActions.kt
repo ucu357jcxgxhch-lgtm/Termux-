@@ -20,16 +20,16 @@ object AppActions {
         ui.postDelayed({ try { f() } catch (e: Exception) {} }, ms)
     }
 
-    // यूट्यूब में खोजो, फिर पहला नतीजा दबाओ
+    // यूट्यूब में खोजो, पहला उपयुक्त नतीजा खोलो, Play भेजो और player state जाँचो।
+    // YouTube UI बदलने या Accessibility बंद होने पर सफलता का झूठा दावा नहीं किया जाता।
     fun ytPlay(ctx: Context, s: JarvisService, query: String) {
         if (query.isBlank()) {
             s.say("कौन सा गाना चलाऊँ?", true)
             return
         }
-        // कलाकार का नाम अकेला हो तो खोज को गानों तक सीमित करो।
         val searchQuery = if (query.split(" ").size <= 2) "$query songs" else query
         val (_, url) = youtubeTarget(searchQuery)
-        s.say("ठीक है, $searchQuery यूट्यूब पर खोज रहा हूँ", true)
+        s.say("ठीक है, $searchQuery खोजकर गाना चलाने की कोशिश कर रहा हूँ", true)
         try {
             val i = Intent(Intent.ACTION_VIEW, Uri.parse(url))
             i.setPackage(MediaControl.YOUTUBE)
@@ -42,21 +42,42 @@ object AppActions {
             }
         }
         s.unloadSoon()
-        later(5500) {
+        later(6000) {
             val acc = JarvisAccess.instance
             if (acc == null) {
-                s.say("YouTube खुला है, लेकिन जाँच के लिए Accessibility चालू कीजिए", true)
+                s.say("YouTube खुल गया, लेकिन गाना चलने की जाँच के लिए Accessibility चालू कीजिए", true)
                 return@later
             }
-            val job = MayaJobExecutor(acc) { status -> JarvisBus.setStatus(status) }
-            val steps = listOf(
-                MayaJobExecutor.Step("YouTube खोज के नतीजे जाँचना",
-                    { true },
-                    { it.visibleText().contains(searchQuery, true) || it.visibleText().contains(query, true) })
-            )
-            if (!job.start(steps) { state, message ->
-                s.say(if (state == MayaJobExecutor.State.COMPLETED) "YouTube पर खोज खुल गई और जाँच पूरी हुई। वीडियो खुद चुन सकते हैं।" else message, true)
-            }) s.say("माया का दूसरा काम अभी चल रहा है", true)
+            val bridge = OpenRingMayaBridge(acc)
+            val screen = bridge.visibleText()
+            if (!screen.contains(query, true) && !screen.contains(searchQuery, true)) {
+                s.say("YouTube के खोज नतीजे नहीं दिखे। फोन पर YouTube स्क्रीन जाँचिए।", true)
+                return@later
+            }
+
+            // पहले खोजे गए शीर्षक/नतीजे को खोलें; उसके बाद media-session Play भेजें।
+            val opened = bridge.clickText(query) || bridge.clickText(searchQuery)
+            if (!opened) {
+                s.say("गाने का नतीजा मिला, लेकिन उसे खोलने वाला बटन नहीं मिला। फोन पर पहला गाना चुनिए।", true)
+                return@later
+            }
+            later(1800) {
+                MediaControl.play(ctx)
+                later(1800) {
+                    val playerText = JarvisAccess.instance?.let { OpenRingMayaBridge(it).visibleText() }.orEmpty()
+                    val playingUi = playerText.contains("Pause", true) ||
+                        playerText.contains("पॉज़", true) ||
+                        playerText.contains("रोकें", true) ||
+                        playerText.contains("वीडियो रोकें", true)
+                    if (playingUi) {
+                        s.say("गाना चल रहा है।", true)
+                        JarvisBus.log("जाँच: YouTube player में Pause नियंत्रण मिला")
+                    } else {
+                        s.say("गाना खोल दिया और Play कमांड भेजी, लेकिन चलने की पुष्टि नहीं मिली। इंटरनेट, आवाज़ और YouTube player जाँचिए।", true)
+                        JarvisBus.log("जाँच: YouTube playback की पुष्टि नहीं हुई")
+                    }
+                }
+            }
         }
     }
 
