@@ -7,7 +7,7 @@ plugins {
 }
 
 // मालिक की आवाज़ पहचानने वाली छोटी लाइब्रेरी (sherpa-onnx): बिल्ड के समय GitHub से उतरती है।
-// न उतरे तो भी बिल्ड नहीं टूटता, ऐप चैट में कारण बताएगा।
+// न उतरे तो भी बिल्ड नहीं टूटता; ऐप में fallback उपलब्ध रहता है।
 val sherpaVer = "2.0.3"
 val sherpaAar = file("libs/sherpa-onnx-$sherpaVer.aar")
 if (!sherpaAar.exists() || sherpaAar.length() < 1_000_000L) {
@@ -36,9 +36,14 @@ android {
         targetSdk = 34
         versionCode = 4
         versionName = "4.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
         }
+    }
+
+    testOptions {
+        animationsDisabled = true
     }
 
     // हर बिल्ड पर एक ही चाबी से दस्तख़त, ताकि नया APK पुराने के ऊपर इंस्टॉल हो
@@ -85,4 +90,9 @@ dependencies {
     if (sherpaAar.exists()) {
         implementation(files(sherpaAar))
     }
+
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test:rules:1.6.1")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test.espresso:espresso-core:3.6.1")
 }
