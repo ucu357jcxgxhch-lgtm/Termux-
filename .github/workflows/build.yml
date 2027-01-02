@@ -1,4 +1,4 @@
-name: Build APK
+name: Build APK with automatic Android QA
 
 on:
   workflow_dispatch:
@@ -23,6 +23,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -40,7 +41,31 @@ jobs:
       - name: Verify source and bundled model assets
         run: bash scripts/verify.sh
 
-      - name: Compile Android APK
+      - name: Run app on Android emulator and test YouTube audio
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          emulator-boot-timeout: 600
+          script: |
+            set -o pipefail
+            gradle connectedDebugAndroidTest --stacktrace
+
+      - name: Upload Android QA reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jarvis-android-qa-report
+          path: |
+            app/build/reports/androidTests/connected/
+            app/build/outputs/androidTest-results/connected/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Compile Android APK after QA passes
         run: gradle assembleDebug
 
       - uses: actions/upload-artifact@v4
@@ -49,14 +74,14 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 
-      - name: Publish latest debug APK without deleting the release
+      - name: Publish latest debug APK only after QA passes
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp app/build/outputs/apk/debug/app-debug.apk jarvis.apk
           if gh release view latest >/dev/null 2>&1; then
             gh release upload latest jarvis.apk --clobber
-            gh release edit latest --target "$GITHUB_SHA" --title "Jarvis latest" --notes "Latest successful CI debug build"
+            gh release edit latest --target "$GITHUB_SHA" --title "Jarvis latest" --notes "Latest successful build after static and Android emulator QA"
           else
-            gh release create latest jarvis.apk --title "Jarvis latest" --notes "Latest successful CI debug build" --target "$GITHUB_SHA"
+            gh release create latest jarvis.apk --title "Jarvis latest" --notes "Latest successful build after static and Android emulator QA" --target "$GITHUB_SHA"
           fi
