@@ -23,7 +23,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 
@@ -43,15 +43,21 @@ jobs:
 
       - name: Run app on Android emulator and test YouTube audio
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          # GitHub hosted Linux runners may not expose KVM. Explicitly allow
+          # the emulator's software CPU translator instead of failing at boot.
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 34
           target: google_apis
           arch: x86_64
           profile: pixel_2
           disable-animations: true
-          emulator-boot-timeout: 600
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -no-metrics
           script: |
             set -o pipefail
+            adb wait-for-device
             gradle connectedDebugAndroidTest --stacktrace
 
       - name: Upload Android QA reports
